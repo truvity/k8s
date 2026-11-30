@@ -1,6 +1,9 @@
 # The chain's last mile: when renovate's automerged bumps
 # have moved master past the latest release, the shared workflow cuts
-# the next patch tag. DOUBLY GUARDED, off by default: the issuer must be
+# the next patch tag. A minor or a major is a person's
+# `chore: release vX.Y.Z` PR: it writes `## vX.Y.Z` at the top of
+# CHANGELOG.md and the bot tags that merge at once (ci-workflows v7.1.0),
+# so no release tag is pushed by hand (owner, 2026-11-30). DOUBLY GUARDED, off by default: the issuer must be
 # configured for the organisation AND vars.AUTO_RELEASE must be "true"
 # — flipping it is the deliberate policy act. The v* tag ruleset must
 # carry the tagging App's bypass (the estate's repository registry) or the push is
@@ -34,7 +37,7 @@ permissions:
 jobs:
   tag:
     if: vars.AUTO_RELEASE == 'true' && vars.ACCESS_ROSTER_ISSUER != ''
-    uses: truvity/ci-workflows/.github/workflows/auto-release.yaml@92b77363d8fb3a422562287a71107c122dc9637a # v5.12.0
+    uses: truvity/ci-workflows/.github/workflows/auto-release.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
     with:
       token-source: access-roster
       access-roster-issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
