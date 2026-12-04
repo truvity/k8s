@@ -152,6 +152,22 @@ func kmsManage(s subject) map[string]any {
 	})
 }
 
+// kmsNoClaim denies tagging (or untagging) an existing key that carries no
+// project tag. Without it, kmsCreate's tagging grant, which only asks that the
+// request tag the key with the project, lets a role tag an untagged key
+// (one whose key policy delegates to IAM) and so take it over through the
+// grant on keys that carry the project tag.
+//
+// The resource is the key ARN, not "*": the tags of kms:CreateKey are checked
+// as kms:TagResource against "*", where the key has no tag yet, and a deny on
+// a missing tag there would refuse every first key.
+func kmsNoClaim(c Cluster) map[string]any {
+	return stmt("DenyClaimUntaggedKeys", "Deny", []string{"kms:TagResource", "kms:UntagResource"},
+		fmt.Sprintf("arn:%s:kms:*:*:key/*", c.partition()), map[string]any{
+			"Null": map[string]any{"aws:ResourceTag/project": "true"},
+		})
+}
+
 func kmsDenyRetirement() map[string]any {
 	return stmt("DenyKeyPolicyGrantsAndRetirement", "Deny", keyRetirementActions, "*", nil)
 }
@@ -227,6 +243,12 @@ func projectPolicy(c Cluster, name, roleName, ssmPrefix string, forbidden []stri
     "Action": ["kms:TagResource", "kms:UntagResource"],
     "Resource": "*",
     "Condition": {"Null": {"aws:ResourceTag/project": "false"}, "StringNotEquals": {"aws:ResourceTag/project": "%[2]s"}}
+  },{
+    "Sid": "DenyClaimUntaggedKeys",
+    "Effect": "Deny",
+    "Action": ["kms:TagResource", "kms:UntagResource"],
+    "Resource": "arn:%[4]s:kms:*:*:key/*",
+    "Condition": {"Null": {"aws:ResourceTag/project": "true"}}
   },{
     "Sid": "KMSAliasList",
     "Effect": "Allow",

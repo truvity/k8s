@@ -102,6 +102,20 @@
     },
     {
       "Action": [
+        "kms:TagResource",
+        "kms:UntagResource"
+      ],
+      "Condition": {
+        "Null": {
+          "aws:ResourceTag/project": "true"
+        }
+      },
+      "Effect": "Deny",
+      "Resource": "arn:part:kms:*:*:key/*",
+      "Sid": "DenyClaimUntaggedKeys"
+    },
+    {
+      "Action": [
         "kms:ListAliases",
         "kms:ListKeys"
       ],

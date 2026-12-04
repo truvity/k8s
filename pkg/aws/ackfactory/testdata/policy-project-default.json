@@ -43,6 +43,12 @@
     "Resource": "*",
     "Condition": {"Null": {"aws:ResourceTag/project": "false"}, "StringNotEquals": {"aws:ResourceTag/project": "alpha"}}
   },{
+    "Sid": "DenyClaimUntaggedKeys",
+    "Effect": "Deny",
+    "Action": ["kms:TagResource", "kms:UntagResource"],
+    "Resource": "arn:part:kms:*:*:key/*",
+    "Condition": {"Null": {"aws:ResourceTag/project": "true"}}
+  },{
     "Sid": "KMSAliasList",
     "Effect": "Allow",
     "Action": "kms:ListAliases",

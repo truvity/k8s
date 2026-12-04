@@ -159,6 +159,7 @@ func employeePolicy(c Cluster, o EmployeeRolesOptions) string {
 			fmt.Sprintf("arn:%s:kms:*:%s:alias/%s-%s-*", c.partition(), c.AccountID, s.cluster, s.project), nil),
 		stmt("AllowKeyList", "Allow", []string{"kms:ListAliases", "kms:ListKeys"}, "*", nil),
 		kmsNoTakeover(s),
+		kmsNoClaim(c),
 		kmsDenyRetirement(),
 		onlyWorkloadBoundary(c, o.WorkloadBoundary),
 	)

@@ -768,7 +768,9 @@ Its identity policy lets it create a KMS key tagged with its own project
 (`kms:CreateKey` and `kms:TagResource` under `aws:RequestTag/project`: a key has
 no tag before it exists, so a grant under `aws:ResourceTag/project` alone can
 never allow the first one) and denies re-tagging a key that carries another
-project's tag. `ProjectRolesOptions` tighten the rest; all are off by default,
+project's tag, and tagging a key that carries none (`DenyClaimUntaggedKeys`,
+on key ARNs only, so the tags of `kms:CreateKey` are not refused).
+`ProjectRolesOptions` tighten the rest; all are off by default,
 and each turns a statement of the policy on or off, so enable one, read the
 role's CloudTrail for denials, then the next:
 
@@ -782,9 +784,8 @@ role's CloudTrail for denials, then the next:
 | `Tighten` | `ProtectTags`, `RestrictKMS`, `DropSSM` and `DropDynamoDB`. |
 
 The builder's own boundary is `ProjectRolesOptions.Boundary`; passing another
-name moves the live roles to it in place. A key with no `project` tag is not
-protected by the key tag deny, so the builder's boundary should name the tag
-too.
+name moves the live roles to it in place. The builder's boundary should name the
+`project` tag too.
 
 ### Two builder name shapes
 
