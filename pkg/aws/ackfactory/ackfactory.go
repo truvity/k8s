@@ -726,8 +726,10 @@ func DefaultProjectControllers() []string {
 // project (kms:CreateKey and kms:TagResource under aws:RequestTag/project): a
 // key has no tag before it exists, so the grant on keys that carry the tag
 // can never allow the first creation. It also denies re-tagging a key that
-// carries another project's tag. The options of ProjectRolesOptions tighten the
-// rest; none set, the policy is otherwise what earlier releases rendered.
+// carries another project's tag, and tagging an existing key that carries none
+// (on key ARNs only, so the tags of kms:CreateKey are not refused). The
+// options of ProjectRolesOptions tighten the rest; none set, the policy is
+// otherwise what earlier releases rendered.
 func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, projects []ProjectRole) error {
 	if err := c.Validate(); err != nil {
 		return err

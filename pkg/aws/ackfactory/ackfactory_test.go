@@ -595,6 +595,59 @@ func TestProjectRolesMayCreateAKeyTaggedWithTheirProject(t *testing.T) {
 	}
 }
 
+// assertNoClaimOfUntaggedKeys checks the deny that keeps a role from tagging an
+// existing key that has no project tag (and so from reaching it through the
+// grant on keys that carry the tag), and that key creation is still allowed.
+func assertNoClaimOfUntaggedKeys(t *testing.T, st map[string]statement) {
+	t.Helper()
+
+	deny, ok := st["DenyClaimUntaggedKeys"]
+	if !ok {
+		t.Fatal("no deny of tagging a key that has no project tag")
+	}
+
+	if deny.Effect != "Deny" || !actions(deny)["kms:TagResource"] || !actions(deny)["kms:UntagResource"] {
+		t.Errorf("deny is %+v", deny)
+	}
+
+	if len(deny.Condition) != 1 || len(deny.Condition["Null"]) != 1 || deny.Condition["Null"]["aws:ResourceTag/project"] != "true" {
+		t.Errorf("deny condition is %v, want exactly Null aws:ResourceTag/project=true", deny.Condition)
+	}
+
+	// The tags of kms:CreateKey are checked against "*", where the key has no
+	// tag: the deny must name key ARNs only, or it refuses every first key.
+	if r, _ := deny.Resource.(string); r != "arn:part:kms:*:*:key/*" {
+		t.Errorf("deny resource is %v, want the key ARNs only", deny.Resource)
+	}
+
+	// Creation still works: the Allow on kms:CreateKey with the project tag of
+	// the request is there, and the new deny does not name kms:CreateKey.
+	if actions(deny)["kms:CreateKey"] {
+		t.Error("the deny names kms:CreateKey")
+	}
+
+	create := st["KMSCreateKeyWithProjectTag"]
+	if create.Effect != "Allow" || !actions(create)["kms:CreateKey"] || !actions(create)["kms:TagResource"] || create.Resource != "*" {
+		t.Errorf("key creation grant is %+v", create)
+	}
+}
+
+func TestProjectPolicyDeniesClaimingAnUntaggedKey(t *testing.T) {
+	for name, o := range map[string]ackfactory.ProjectRolesOptions{
+		"default": {Boundary: "deploy"},
+		"tighten": {Boundary: "deploy", Tighten: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertNoClaimOfUntaggedKeys(t, statements(t, projectPolicyOf(t, o)))
+		})
+	}
+}
+
+func TestEmployeePolicyDeniesClaimingAnUntaggedKey(t *testing.T) {
+	policy, _ := employeePolicyOf(t, employeeOptions())
+	assertNoClaimOfUntaggedKeys(t, statements(t, policy))
+}
+
 // With no option set, the policy keeps every grant earlier releases rendered.
 func TestProjectPolicyDefaultKeepsEveryEarlierGrant(t *testing.T) {
 	doc := projectPolicyOf(t, ackfactory.ProjectRolesOptions{Boundary: "deploy"})
