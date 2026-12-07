@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.50.1
+
+- Dependency updates.
+
 ## v0.50.0
 
 - `pkg/nscatalog`: **several AppProjects may share a namespace of their own company.** `Delivery.AppProjects` lists them, sorted, and is written only when there is more than one; `Delivery.AppProject` holds the primary (the first by name); `Delivery.Projects()` reads both. `AppProject.Owner` (optional; empty means the namespace's owner) refuses another company's AppProject on the namespace, as does the same AppProject listed twice. A namespace with one AppProject renders byte-identically, so nothing to do on bump.
