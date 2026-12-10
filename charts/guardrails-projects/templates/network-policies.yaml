@@ -2,26 +2,46 @@
 One baseline NetworkPolicy per row: default deny both ways, the namespace's own
 pods, the shared rules (a rule with `kinds` only for rows of those kinds) and,
 with networkPolicy.tailnetIngress, one rule per tailnet the row lists.
+A row with `ingressOptOut` takes the pods that carry its label out of every
+ingress rule above: the baseline selects the others (`key NotIn values`), and
+a second policy, `<name>-optout`, selects the opted-out pods with no ingress
+rule at all and the same egress rules, so only a policy of the namespace's own
+admits traffic to them.
 Prunable: the Namespace carries the protection.
 */ -}}
 {{- $np := deepCopy .Values.networkPolicy -}}
 {{- $_ := set $np "egress" (concat ($np.egress | default list) (include "guardrails-projects.eksEgress" . | fromYamlArray)) -}}
 {{- range $p := .Values.projects }}
+{{- $optOut := $p.ingressOptOut }}
 {{- $rules := dict "ingress" (concat ($np.ingress | default list) (include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p) | fromYamlArray)) "egress" $np.egress }}
+{{- range $variant := ternary (list "baseline" "optout") (list "baseline") (not (empty $optOut)) }}
+{{- $isOptOut := eq $variant "optout" }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ $np.name }}
+  name: {{ ternary (printf "%s-optout" $np.name) $np.name $isOptOut }}
   namespace: {{ $p.name }}
 spec:
+  {{- if $optOut }}
+  podSelector:
+    matchExpressions:
+      - key: {{ $optOut.key | quote }}
+        operator: {{ ternary "In" "NotIn" $isOptOut }}
+        values:
+          {{- range $optOut.values }}
+          - {{ . | quote }}
+          {{- end }}
+  {{- else }}
   podSelector: {}
+  {{- end }}
   policyTypes:
     - Ingress
     - Egress
   {{- range $dir := list "ingress" "egress" }}
   {{- $any := $np.intraNamespace }}
   {{- range $r := index $rules $dir | default list }}{{ if or (not $r.kinds) (has $p.kind $r.kinds) }}{{ $any = true }}{{ end }}{{ end }}
+  {{- if and $isOptOut (eq $dir "ingress") }}{{ $any = false }}{{ end }}
   {{- if not $any }}
   {{ $dir }}: []
   {{- else }}
@@ -39,4 +59,5 @@ spec:
     {{- end }}
   {{- end }}
   {{- end }}
+{{- end }}
 {{- end }}

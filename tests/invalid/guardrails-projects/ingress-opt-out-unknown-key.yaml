@@ -1,0 +1,6 @@
+# expect: ingressOptOut
+# Only key and values: a selector with another field is not understood.
+projects:
+  - name: shop
+    kind: product
+    ingressOptOut: {key: app.kubernetes.io/component, values: [admin-api], operator: In}
