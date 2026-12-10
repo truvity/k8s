@@ -4,6 +4,11 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.51.0
+
+- `guardrails-projects`: **a row can take pods out of the baseline's ingress.** The optional row key `ingressOptOut: {key, values}` makes the row's `tenant-baseline` select only pods whose label `key` is not in `values`, and adds a policy `tenant-baseline-optout` that selects the excluded pods with no ingress and the baseline's egress. The namespace's own NetworkPolicies then become the only ingress allow for those pods (fail-closed). Rows without the key render byte-identically, so nothing to do on bump.
+- Dependency updates: the shared CI workflows are pinned to newer versions, and Auto Release runs on them (no change for consumers).
+
 ## v0.50.0
 
 - `pkg/nscatalog`: **several AppProjects may share a namespace of their own company.** `Delivery.AppProjects` lists them, sorted, and is written only when there is more than one; `Delivery.AppProject` holds the primary (the first by name); `Delivery.Projects()` reads both. `AppProject.Owner` (optional; empty means the namespace's owner) refuses another company's AppProject on the namespace, as does the same AppProject listed twice. A namespace with one AppProject renders byte-identically, so nothing to do on bump.
