@@ -1,0 +1,6 @@
+# expect: ingressOptOut
+# The key is a Kubernetes label key.
+projects:
+  - name: shop
+    kind: product
+    ingressOptOut: {key: "not a key", values: [admin-api]}

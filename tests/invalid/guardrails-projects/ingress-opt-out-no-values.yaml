@@ -1,0 +1,6 @@
+# expect: values
+# An opt-out names the label's values: a key alone selects nothing.
+projects:
+  - name: shop
+    kind: product
+    ingressOptOut: {key: app.kubernetes.io/component}

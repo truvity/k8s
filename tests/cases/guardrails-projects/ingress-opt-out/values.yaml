@@ -1,0 +1,32 @@
+# A row takes the pods that carry a label out of every baseline ingress rule
+# (the namespace's own pods, the shared rules and the tailnets), so a policy of
+# the namespace's own is the only ingress allow for them. Their egress stays
+# the baseline's. The row without the key renders as before.
+networkPolicy:
+  name: tenant-baseline
+  ingress:
+    - description: the shared gateway
+      from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: gateway}}
+  egress:
+    - description: cluster DNS
+      to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+  tailnetIngress:
+    enabled: true
+    routerLabel: example.com/tailnet
+    routerPodSelector: {matchLabels: {app.kubernetes.io/name: tailscaled}}
+    tailnets:
+      corp:
+        allPorts: true
+        peers:
+          - ipBlock: {cidr: 10.0.4.0/28}
+projects:
+  - name: shop
+    kind: product
+    tailnets: [corp]
+    ingressOptOut:
+      key: app.kubernetes.io/component
+      values: [admin-api, auth]
+  - {name: batch, kind: product, tailnets: [corp]}

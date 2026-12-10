@@ -1517,7 +1517,7 @@ renders, per row:
 | Object | From | Protected |
 |---|---|---|
 | Namespace | `name`, `labels`, Pod Security (`podSecurity` defaults, or the row's `level`/`modes` with a required `reason`) | yes, unless the row is `deletable` |
-| NetworkPolicy `networkPolicy.name` | default deny both ways, `intraNamespace`, the shared `ingress`/`egress` rules (verbatim, each with `description`; a rule with `kinds` only for rows of those kinds), and one ingress rule per tailnet the row lists in `tailnets` (`networkPolicy.tailnetIngress`) | no |
+| NetworkPolicy `networkPolicy.name` | default deny both ways, `intraNamespace`, the shared `ingress`/`egress` rules (verbatim, each with `description`; a rule with `kinds` only for rows of those kinds), and one ingress rule per tailnet the row lists in `tailnets` (`networkPolicy.tailnetIngress`); with `ingressOptOut`, a second policy `<name>-optout` (see below) | no |
 | ResourceQuota `quotaName`, LimitRange `limitRangeName` | the `quotas` profile the row names in `quota` | no |
 | Roles, RoleBindings | the row's `roles` and `roleBindings` (to a `clusterRole` or a `role` of the row) | no |
 | IAMRoleSelector `<ackRoleSelectors.namePrefix><name>` | the row's `ackRoleARN`, bound to the namespace by name | yes |
@@ -1531,6 +1531,18 @@ objects carry `argocd.argoproj.io/sync-options: Prune=false,Delete=false`
 prune everything else. A row listed twice, a Pod Security label among a
 row's `labels`, an unknown quota profile and a rule without a description
 are refused.
+
+A row's `ingressOptOut: {key, values}` takes the pods whose label `key` has
+one of `values` out of every ingress rule of the baseline (the namespace's own
+pods, the shared rules and the tailnets), so that a policy of the namespace's
+own is the only ingress allow for them. The baseline then selects the other
+pods (`key NotIn values`), and a second policy `<networkPolicy.name>-optout`
+selects the opted-out pods (`key In values`) with `ingress: []` and the same
+egress rules as the baseline: until the namespace's own policy admits a
+caller, nothing reaches them, and their egress is unchanged. Use it for a
+workload with an unauthenticated admin port, which the baseline's
+namespace-wide rules would otherwise open to every pod of the namespace. A row
+without the key renders as before. `values` must not be empty.
 
 `networkPolicy.eksEgress` (`enabled: true`) appends, after the shared `egress`
 rules and for every row, the egress a workload of an EKS cluster needs: the API
