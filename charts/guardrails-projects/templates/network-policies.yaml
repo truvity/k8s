@@ -6,7 +6,9 @@ A row with `ingressOptOut` takes the pods that carry its label out of every
 ingress rule above: the baseline selects the others (`key NotIn values`), and
 a second policy, `<name>-optout`, selects the opted-out pods with no ingress
 rule at all and the same egress rules, so only a policy of the namespace's own
-admits traffic to them.
+admits traffic to them. With `ingressOptOut.closeEgress` that policy has no
+egress rule either: the opted-out pods can send only what a policy of the
+namespace's own allows.
 Prunable: the Namespace carries the protection.
 */ -}}
 {{- $np := deepCopy .Values.networkPolicy -}}
@@ -41,7 +43,7 @@ spec:
   {{- range $dir := list "ingress" "egress" }}
   {{- $any := $np.intraNamespace }}
   {{- range $r := index $rules $dir | default list }}{{ if or (not $r.kinds) (has $p.kind $r.kinds) }}{{ $any = true }}{{ end }}{{ end }}
-  {{- if and $isOptOut (eq $dir "ingress") }}{{ $any = false }}{{ end }}
+  {{- if and $isOptOut (or (eq $dir "ingress") $optOut.closeEgress) }}{{ $any = false }}{{ end }}
   {{- if not $any }}
   {{ $dir }}: []
   {{- else }}

@@ -1544,6 +1544,14 @@ workload with an unauthenticated admin port, which the baseline's
 namespace-wide rules would otherwise open to every pod of the namespace. A row
 without the key renders as before. `values` must not be empty.
 
+`ingressOptOut.closeEgress: true` (default `false`) closes the opted-out pods'
+egress as well: `<networkPolicy.name>-optout` then has `egress: []` instead of
+the baseline's egress rules, and keeps `Ingress` and `Egress` in `policyTypes`,
+so the pods fail closed both ways. They can then send only what a policy of the
+namespace's own (shipped with the workload) allows. The baseline policy and the
+pods it selects are unchanged. `closeEgress` is a field of `ingressOptOut`, so a
+row cannot set it without the opt-out.
+
 `networkPolicy.eksEgress` (`enabled: true`) appends, after the shared `egress`
 rules and for every row, the egress a workload of an EKS cluster needs: the API
 server (443 to `nodeCIDRs` and `serviceCIDR`), HTTPS to the internet except the

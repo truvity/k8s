@@ -300,6 +300,7 @@ imageAllowList:
 #       ingressOptOut:                     # pods whose ingress only the namespace's own policies decide
 #         key: app.kubernetes.io/component
 #         values: [admin-api]              # a pod with any of these values is out of every baseline ingress rule
+#         closeEgress: true                # optional, default false: those pods also get no baseline egress rule, only their own policies allow egress
 #       images:                            # with imageAllowList: the registries its pods may pull from
 #         sets: [shop]                     # names under imageAllowList.sets
 #         allow: [registry.example/tools/debug]

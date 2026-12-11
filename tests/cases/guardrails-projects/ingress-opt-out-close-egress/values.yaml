@@ -1,0 +1,29 @@
+# A row's ingress opt-out can close the opted-out pods' egress too: the
+# `-optout` policy has `egress: []` (and no ingress), so those pods send only
+# what a policy of the namespace's own allows. The baseline, the row with the
+# opt-out but without closeEgress, and the row without an opt-out render as
+# before.
+networkPolicy:
+  name: tenant-baseline
+  ingress:
+    - description: the shared gateway
+      from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: gateway}}
+  egress:
+    - description: cluster DNS
+      to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+projects:
+  - name: shop
+    kind: product
+    ingressOptOut:
+      key: app.kubernetes.io/component
+      values: [admin-api, auth]
+      closeEgress: true
+  - name: kept
+    kind: product
+    ingressOptOut:
+      key: app.kubernetes.io/component
+      values: [admin-api]
+  - {name: batch, kind: product}

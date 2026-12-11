@@ -1,0 +1,6 @@
+# expect: closeEgress
+# closeEgress belongs to ingressOptOut: on the row itself it is an unknown key.
+projects:
+  - name: shop
+    kind: product
+    closeEgress: true
