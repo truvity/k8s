@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.51.1
+
+- Dependency updates.
+
 ## v0.51.0
 
 - `guardrails-projects`: **a row can take pods out of the baseline's ingress.** The optional row key `ingressOptOut: {key, values}` makes the row's `tenant-baseline` select only pods whose label `key` is not in `values`, and adds a policy `tenant-baseline-optout` that selects the excluded pods with no ingress and the baseline's egress. The namespace's own NetworkPolicies then become the only ingress allow for those pods (fail-closed). Rows without the key render byte-identically, so nothing to do on bump.
