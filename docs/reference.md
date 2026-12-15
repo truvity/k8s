@@ -1578,6 +1578,35 @@ crosses tailnets. A row that lists a tailnet not under
 `tailnetIngress.tailnets`, or lists any while `tailnetIngress` is off, is
 refused.
 
+A row's `networkPolicy` departs from the shared baseline for that row alone; a
+row without it renders exactly as before (every existing golden is unchanged):
+
+- `intraNamespace: false` drops the rule that lets the namespace's own pods
+  through, both ways. The shared `networkPolicy.intraNamespace` stays the default.
+- `eksEgress.internetHTTPS: false` leaves out the "internet HTTPS" egress rule
+  and keeps the other `eksEgress` rules (API server, Pod Identity Agent, DNS).
+- `tailnetPorts.<tailnet>` is a list of ports (`port`, `endPort`, `protocol`)
+  that replaces that tailnet's `ports` or `allPorts` for the row. The tailnet
+  must be one the row lists in `tailnets`. An empty list renders no rule for the
+  tailnet (a rule without `ports` would admit every port, so empty means none).
+  An entry may carry a `podSelector`: its port then reaches only the pods that
+  selector matches. The baseline selects every pod, so such entries are rendered
+  in a policy of their own, `<networkPolicy.name>-tailnet-<n>` (one per distinct
+  selector, n from 1 in the order of the selectors as sorted JSON), with
+  `Ingress` only. The `shared` rule keeps every port unless every tailnet the
+  row lists has an override; it then carries the union of the overridden ports
+  (per policy), and is left out when that union is empty.
+
+A row's `extraPolicies` renders each entry as a further NetworkPolicy in the
+row's namespace: `name` (not the baseline's, its `-optout` or another entry's),
+optional `labels`, `annotations` and `podSelector` (default every pod), and
+`ingress` and/or `egress`, rules verbatim (`from`/`to`, `ports`) with a required
+`description`, rendered as a comment. `policyTypes` are the directions the entry
+lists; `ingress: []` denies. NetworkPolicies are a union, so an extra policy only
+adds: use it for what the baseline no longer says for the row, for example a
+temporary policy that keeps same-namespace traffic and HTTPS egress while a
+narrowed baseline waits for the policy that replaces them.
+
 `podIdentityAdmission` (`enabled: true`, off by default) renders a
 ValidatingAdmissionPolicy and its binding (`podIdentityAdmission.name`, default
 `ack-pod-identity-association-guard`) for `podidentityassociations` of

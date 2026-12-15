@@ -1,0 +1,7 @@
+# expect: description
+projects:
+  - name: shop
+    kind: product
+    extraPolicies:
+      - name: temp
+        ingress: [{from: [{podSelector: {}}]}]

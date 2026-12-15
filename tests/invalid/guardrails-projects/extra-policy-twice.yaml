@@ -1,0 +1,7 @@
+# expect: the baseline's or listed twice
+projects:
+  - name: shop
+    kind: product
+    extraPolicies:
+      - {name: temp, ingress: []}
+      - {name: temp, egress: []}

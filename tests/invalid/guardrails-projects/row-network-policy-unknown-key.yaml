@@ -1,0 +1,6 @@
+# expect: egress
+# A row's networkPolicy takes intraNamespace, eksEgress and tailnetPorts only; shared rules stay global.
+projects:
+  - name: shop
+    kind: product
+    networkPolicy: {egress: []}

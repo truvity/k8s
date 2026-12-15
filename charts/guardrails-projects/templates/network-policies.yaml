@@ -9,13 +9,29 @@ rule at all and the same egress rules, so only a policy of the namespace's own
 admits traffic to them. With `ingressOptOut.closeEgress` that policy has no
 egress rule either: the opted-out pods can send only what a policy of the
 namespace's own allows.
+A row's `networkPolicy` overrides the baseline for that row only (absent: the
+render is the shared baseline, byte for byte): `intraNamespace: false` drops
+the namespace's own pods rule both ways, `eksEgress.internetHTTPS: false` drops
+the internet HTTPS egress rule and keeps the other eksEgress rules, and
+`tailnetPorts.<tailnet>` replaces that tailnet's ports, an entry with a
+`podSelector` in a policy of its own (see the tailnetIngress helper). A row's `extraPolicies` renders each entry as a further NetworkPolicy
+in the row's namespace (a union with the baseline; policyTypes are the
+directions the entry lists).
 Prunable: the Namespace carries the protection.
 */ -}}
 {{- $np := deepCopy .Values.networkPolicy -}}
-{{- $_ := set $np "egress" (concat ($np.egress | default list) (include "guardrails-projects.eksEgress" . | fromYamlArray)) -}}
 {{- range $p := .Values.projects }}
 {{- $optOut := $p.ingressOptOut }}
-{{- $rules := dict "ingress" (concat ($np.ingress | default list) (include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p) | fromYamlArray)) "egress" $np.egress }}
+{{- $override := $p.networkPolicy | default dict }}
+{{- $intra := $np.intraNamespace }}
+{{- if hasKey $override "intraNamespace" }}{{ $intra = $override.intraNamespace }}{{ end }}
+{{- $skipInternet := false }}
+{{- if hasKey ($override.eksEgress | default dict) "internetHTTPS" }}{{ $skipInternet = not $override.eksEgress.internetHTTPS }}{{ end }}
+{{- $egress := concat ($np.egress | default list) (include "guardrails-projects.eksEgress" (dict "Values" $.Values "skipInternet" $skipInternet) | fromYamlArray) }}
+{{- $groups := list }}
+{{- range $tn, $entries := ($override.tailnetPorts | default dict) }}{{ range $e := $entries }}{{ if hasKey $e "podSelector" }}{{ $groups = append $groups (toJson $e.podSelector) }}{{ end }}{{ end }}{{ end }}
+{{- $groups = $groups | uniq | sortAlpha }}
+{{- $rules := dict "ingress" (concat ($np.ingress | default list) (include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p "group" "") | fromYamlArray)) "egress" $egress }}
 {{- range $variant := ternary (list "baseline" "optout") (list "baseline") (not (empty $optOut)) }}
 {{- $isOptOut := eq $variant "optout" }}
 ---
@@ -41,14 +57,14 @@ spec:
     - Ingress
     - Egress
   {{- range $dir := list "ingress" "egress" }}
-  {{- $any := $np.intraNamespace }}
+  {{- $any := $intra }}
   {{- range $r := index $rules $dir | default list }}{{ if or (not $r.kinds) (has $p.kind $r.kinds) }}{{ $any = true }}{{ end }}{{ end }}
   {{- if and $isOptOut (or (eq $dir "ingress") $optOut.closeEgress) }}{{ $any = false }}{{ end }}
   {{- if not $any }}
   {{ $dir }}: []
   {{- else }}
   {{ $dir }}:
-    {{- if $np.intraNamespace }}
+    {{- if $intra }}
     # the namespace's own pods
     - {{ ternary "from" "to" (eq $dir "ingress") }}:
         - podSelector: {}
@@ -59,6 +75,82 @@ spec:
     - {{ toYaml (omit $r "description" "kinds") | indent 6 | trim }}
     {{- end }}
     {{- end }}
+  {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /* The tailnet ports a row limits to some pods (tailnetPorts entries with a
+       podSelector): one ingress-only policy per distinct selector, as the
+       baseline selects every pod. A union with the baseline. */ -}}
+{{- range $i, $g := $groups }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-tailnet-%d" $np.name (add1 $i) }}
+  namespace: {{ $p.name }}
+spec:
+  podSelector:
+    {{- toYaml (fromJson $g) | nindent 4 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    {{- range $r := include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p "group" $g) | fromYamlArray }}
+    # {{ $r.description }}
+    - {{ toYaml (omit $r "description") | indent 6 | trim }}
+    {{- end }}
+{{- end }}
+
+{{- /* The row's extra policies: each a NetworkPolicy of its own in the row's
+       namespace, for what the baseline cannot say per row (for example a
+       temporary policy that keeps the namespace's own traffic while the
+       baseline has dropped it). A rule is a NetworkPolicy rule verbatim with a
+       required `description`, rendered as a comment. */ -}}
+{{- $seen := dict }}
+{{- range $x := $p.extraPolicies }}
+{{- if or (eq $x.name $np.name) (eq $x.name (printf "%s-optout" $np.name)) (hasKey $seen $x.name) }}
+{{- fail (printf "projects %s: extraPolicies: the name %s is the baseline's or listed twice" $p.name $x.name) }}
+{{- end }}
+{{- $_ := set $seen $x.name true }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $x.name }}
+  namespace: {{ $p.name }}
+  {{- with $x.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $x.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $x.podSelector }}
+  podSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+  podSelector: {}
+  {{- end }}
+  policyTypes:
+    {{- if hasKey $x "ingress" }}
+    - Ingress
+    {{- end }}
+    {{- if hasKey $x "egress" }}
+    - Egress
+    {{- end }}
+  {{- range $dir := list "ingress" "egress" }}
+  {{- if hasKey $x $dir }}
+  {{- if not (index $x $dir) }}
+  {{ $dir }}: []
+  {{- else }}
+  {{ $dir }}:
+    {{- range $r := index $x $dir }}
+    # {{ required (printf "projects %s: extraPolicies %s: every %s rule needs a description" $p.name $x.name $dir) $r.description }}
+    - {{ toYaml (omit $r "description") | indent 6 | trim }}
+    {{- end }}
+  {{- end }}
   {{- end }}
   {{- end }}
 {{- end }}

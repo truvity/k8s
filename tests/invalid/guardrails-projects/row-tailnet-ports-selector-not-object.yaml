@@ -1,0 +1,6 @@
+# expect: podSelector
+projects:
+  - name: shop
+    kind: product
+    tailnets: [corp]
+    networkPolicy: {tailnetPorts: {corp: [{port: 5432, podSelector: "primary-pg"}]}}

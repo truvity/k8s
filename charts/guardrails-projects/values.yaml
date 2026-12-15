@@ -301,6 +301,16 @@ imageAllowList:
 #         key: app.kubernetes.io/component
 #         values: [admin-api]              # a pod with any of these values is out of every baseline ingress rule
 #         closeEgress: true                # optional, default false: those pods also get no baseline egress rule, only their own policies allow egress
+#       networkPolicy:                     # optional: this row's departures from the shared baseline above
+#         intraNamespace: false            # drop the rule that lets the namespace's own pods through (both ways)
+#         eksEgress: {internetHTTPS: false}   # drop the internet HTTPS egress rule, keep the API server, Pod Identity Agent and DNS
+#         tailnetPorts:                    # replace a listed tailnet's ports for this row; [] = no rule for it (never "every port")
+#           corp: [{port: 8443, protocol: TCP}]
+#       extraPolicies:                     # further NetworkPolicies in the row's namespace (a union with the baseline)
+#         - name: shop-transition
+#           labels: {example.com/transition: pending}
+#           ingress: [{description: the namespace's own pods, from: [{podSelector: {}}]}]
+#           egress: [{description: HTTPS, ports: [{port: 443, protocol: TCP}]}]
 #       images:                            # with imageAllowList: the registries its pods may pull from
 #         sets: [shop]                     # names under imageAllowList.sets
 #         allow: [registry.example/tools/debug]

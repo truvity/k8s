@@ -1,0 +1,6 @@
+# expect: ingress
+# An extra policy lists ingress, egress or both: a policy with neither would select pods and say nothing.
+projects:
+  - name: shop
+    kind: product
+    extraPolicies: [{name: temp}]

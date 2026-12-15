@@ -1,0 +1,70 @@
+# A row's own networkPolicy override and extra policies. `plain` has neither and
+# renders as the shared baseline does. `narrow` drops its own-pods rule, the
+# internet HTTPS egress, narrows corp to 8443, and to 5432 for the pods of one cluster only (a policy of its own), and gives partner no ingress (an
+# empty list renders no rule: a rule without ports would admit every port), and
+# carries a temporary policy that keeps what the baseline dropped. `closed` has
+# an override for each tailnet it lists, all empty: no tailnet rule and no
+# shared rule. `partial` overrides one of two tailnets: the shared rule stays
+# on every port because the other tailnet is not narrowed.
+networkPolicy:
+  name: tenant-baseline
+  ingress:
+    - description: the shared gateway
+      from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: gateway}}
+  egress:
+    - description: cluster DNS
+      to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+  eksEgress:
+    enabled: true
+    nodeCIDRs: [10.0.0.0/16]
+    serviceCIDR: 172.20.0.0/16
+  tailnetIngress:
+    enabled: true
+    routerLabel: example.com/tailnet
+    routerPodSelector: {matchLabels: {app.kubernetes.io/name: tailscaled}}
+    tailnets:
+      corp: {allPorts: true, peers: [{ipBlock: {cidr: 10.0.4.10/32}}]}
+      partner: {ports: [{port: 443, protocol: TCP}]}
+    shared:
+      enabled: true
+      reason: the EC2 routers masquerade into the public subnet
+      peers: [{ipBlock: {cidr: 10.0.0.0/22}}]
+projects:
+  - {name: plain, kind: product, tailnets: [corp, partner]}
+  - name: narrow
+    kind: product
+    tailnets: [corp, partner]
+    networkPolicy:
+      intraNamespace: false
+      eksEgress: {internetHTTPS: false}
+      tailnetPorts:
+        corp:
+          - {port: 8443, protocol: TCP}
+          - {port: 5432, protocol: TCP, podSelector: {matchLabels: {cnpg.io/cluster: primary-pg}}}
+        partner: []
+    extraPolicies:
+      - name: tenant-transition
+        labels: {example.com/transition: ring2-pending}
+        ingress:
+          - description: the namespace's own pods, until the second ring is live
+            from: [{podSelector: {}}]
+        egress:
+          - description: the namespace's own pods, until the second ring is live
+            to: [{podSelector: {}}]
+          - description: HTTPS, until the second ring is live
+            ports: [{port: 443, protocol: TCP}]
+  - name: closed
+    kind: product
+    tailnets: [corp]
+    networkPolicy:
+      tailnetPorts:
+        corp: []
+  - name: partial
+    kind: product
+    tailnets: [corp, partner]
+    networkPolicy:
+      tailnetPorts:
+        corp: [{port: 8443, protocol: TCP}]
