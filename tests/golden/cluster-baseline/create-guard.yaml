@@ -1,0 +1,32 @@
+---
+# Source: cluster-baseline/templates/create-guard.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cluster-baseline-namespace-create
+spec:
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: not-excluded
+      expression: "!(object.metadata.name in ['kube-system','kube-public','kube-node-lease','default'] || ['e2e-'].exists(p, object.metadata.name.startsWith(p)))"
+    - name: not-an-allowed-principal
+      expression: "!(request.userInfo.username in ['kubernetes-admin'] || ['arn:example:sts::placeholder:assumed-role/example-deployer/'].exists(p, request.userInfo.username.startsWith(p)) || (has(request.userInfo.groups) && request.userInfo.groups.exists(g, g in ['example:k8s:admin'])))"
+  validations:
+    - expression: "false"
+      messageExpression: "'namespace ' + object.metadata.name + ': only the platform creates namespaces, and ' + request.userInfo.username + ' is not one of its principals'"
+
+---
+# Source: cluster-baseline/templates/create-guard.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cluster-baseline-namespace-create
+spec:
+  policyName: cluster-baseline-namespace-create
+  validationActions: ["Warn","Audit"]

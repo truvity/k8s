@@ -1,0 +1,52 @@
+{{- /*
+The create guard: only named principals may create a namespace. A namespace
+made outside the platform's own render (by hand, by another tool) gets none of
+what the platform renders for its namespaces: no Pod Security labels, no
+baseline NetworkPolicy, no quota. Refusing the create closes that gap at the
+door; an alert on namespaces without their baseline is the other half, and it
+is the consumer's.
+
+Requests from allowedUsers, allowedUserPrefixes and allowedGroups are not
+looked at (matchConditions), nor are the names in excludeNamespaces and the
+names starting with one of excludeNamePrefixes. Every other CREATE fails the
+validation. Off by default; Warn and Audit first, Deny once the audit log
+shows only the expected principals.
+*/ -}}
+{{- $g := .Values.createGuard -}}
+{{- if $g.enabled -}}
+{{- if not (or $g.allowedUsers $g.allowedUserPrefixes $g.allowedGroups) -}}
+{{- fail "createGuard: name at least one allowed principal (allowedUsers, allowedUserPrefixes or allowedGroups), or nobody may create a namespace" -}}
+{{- end -}}
+{{- $list := dict -}}
+{{- range $k := list "allowedUsers" "allowedUserPrefixes" "allowedGroups" "excludeNamespaces" "excludeNamePrefixes" -}}
+{{- $_ := set $list $k ((index $g $k) | default list | toJson | replace "\"" "'") -}}
+{{- end -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $g.name }}
+spec:
+  failurePolicy: {{ $g.failurePolicy }}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: not-excluded
+      expression: "!(object.metadata.name in {{ $list.excludeNamespaces }} || {{ $list.excludeNamePrefixes }}.exists(p, object.metadata.name.startsWith(p)))"
+    - name: not-an-allowed-principal
+      expression: "!(request.userInfo.username in {{ $list.allowedUsers }} || {{ $list.allowedUserPrefixes }}.exists(p, request.userInfo.username.startsWith(p)) || (has(request.userInfo.groups) && request.userInfo.groups.exists(g, g in {{ $list.allowedGroups }})))"
+  validations:
+    - expression: "false"
+      messageExpression: "'namespace ' + object.metadata.name + ': only the platform creates namespaces, and ' + request.userInfo.username + ' is not one of its principals'"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $g.name }}
+spec:
+  policyName: {{ $g.name }}
+  validationActions: {{ $g.validationActions | toJson }}
+{{- end }}

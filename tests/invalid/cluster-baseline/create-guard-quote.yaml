@@ -1,0 +1,4 @@
+# A principal may not carry a quote: it is written into a CEL string literal.
+createGuard:
+  enabled: true
+  allowedUsers: ["it's"]

@@ -1,0 +1,3 @@
+# Enabled with no allowed principal: nobody could create a namespace.
+createGuard:
+  enabled: true

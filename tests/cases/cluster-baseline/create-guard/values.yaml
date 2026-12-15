@@ -1,0 +1,13 @@
+# The create guard with every kind of principal and an excluded prefix: only
+# the delivery engine's assumed role, one break-glass user and the admin group
+# may create a namespace; short-lived test namespaces are skipped.
+createGuard:
+  enabled: true
+  excludeNamePrefixes:
+    - e2e-
+  allowedUsers:
+    - kubernetes-admin
+  allowedUserPrefixes:
+    - "arn:example:sts::placeholder:assumed-role/example-deployer/"
+  allowedGroups:
+    - "example:k8s:admin"
