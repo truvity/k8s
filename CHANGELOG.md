@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.52.0
+
+- `guardrails-projects`: **a row can narrow its own baseline, and carry extra NetworkPolicies.** The optional row key `networkPolicy` takes `intraNamespace: false` (drops the same-namespace allow, both ways), `eksEgress.internetHTTPS: false` (drops the internet 443 egress rule; the API server, Pod Identity and DNS rules stay; refused when the EKS egress preset is not enabled) and `tailnetPorts.<tailnet>` (the row's own port list for a tailnet it lists; an empty list admits nothing from that tailnet). A row's `tailnetPorts` must name every tailnet the row lists, or none, so the `shared` compatibility rule cannot keep a port open that the row closed. The optional row key `extraPolicies[]` renders more NetworkPolicies in the row's namespace (each rule with a `description`); a name that is the baseline's, its `-optout`, or a duplicate fails the render. Rows without either key render byte-identically, so nothing to do on bump.
+
 ## v0.51.1
 
 - Dependency updates.
