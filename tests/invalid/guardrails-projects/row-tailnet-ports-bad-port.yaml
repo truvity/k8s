@@ -1,0 +1,6 @@
+# expect: protocol
+projects:
+  - name: shop
+    kind: product
+    tailnets: [corp]
+    networkPolicy: {tailnetPorts: {corp: [{port: 8443, protocol: ICMP}]}}

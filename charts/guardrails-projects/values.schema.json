@@ -165,6 +165,99 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9-]+$",
       "description": "an account as it appears in a role ARN"
+    },
+    "networkPort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "endPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "protocol": {
+          "enum": [
+            "TCP",
+            "UDP",
+            "SCTP"
+          ]
+        }
+      }
+    },
+    "extraRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "array"
+        },
+        "to": {
+          "type": "array"
+        },
+        "ports": {
+          "type": "array"
+        }
+      }
+    },
+    "tailnetPort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "endPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "protocol": {
+          "enum": [
+            "TCP",
+            "UDP",
+            "SCTP"
+          ]
+        },
+        "podSelector": {
+          "type": "object"
+        }
+      }
     }
   },
   "properties": {
@@ -521,7 +614,10 @@
           "ingressOptOut": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["key", "values"],
+            "required": [
+              "key",
+              "values"
+            ],
             "properties": {
               "key": {
                 "type": "string",
@@ -569,6 +665,91 @@
               "enforce": {
                 "type": "boolean",
                 "description": "deny what is off this row's list, whatever imageAllowList.validationActions says"
+              }
+            }
+          },
+          "networkPolicy": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "intraNamespace": {
+                "type": "boolean"
+              },
+              "eksEgress": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "internetHTTPS": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "tailnetPorts": {
+                "type": "object",
+                "propertyNames": {
+                  "$ref": "#/definitions/tailnetName"
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "#/definitions/tailnetPort"
+                  }
+                }
+              }
+            }
+          },
+          "extraPolicies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "ingress"
+                  ]
+                },
+                {
+                  "required": [
+                    "egress"
+                  ]
+                }
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/definitions/objectName"
+                },
+                "labels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "podSelector": {
+                  "type": "object"
+                },
+                "ingress": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/extraRule"
+                  }
+                },
+                "egress": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/extraRule"
+                  }
+                }
               }
             }
           }

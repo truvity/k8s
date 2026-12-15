@@ -1,0 +1,5 @@
+# expect: internetHTTPS
+projects:
+  - name: shop
+    kind: product
+    networkPolicy: {eksEgress: {internetHTTPS: "no"}}

@@ -1,0 +1,11 @@
+# expect: does not list tailnet
+# A row narrows only a tailnet it lists in `tailnets`.
+networkPolicy:
+  tailnetIngress:
+    enabled: true
+    routerLabel: example.com/tailnet
+    tailnets: {corp: {allPorts: true}}
+projects:
+  - name: shop
+    kind: product
+    networkPolicy: {tailnetPorts: {corp: [{port: 8443, protocol: TCP}]}}

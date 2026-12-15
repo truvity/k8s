@@ -1,0 +1,7 @@
+# expect: the baseline's or listed twice
+networkPolicy: {name: tenant-baseline}
+projects:
+  - name: shop
+    kind: product
+    extraPolicies:
+      - {name: tenant-baseline, ingress: []}
