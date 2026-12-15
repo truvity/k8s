@@ -1585,13 +1585,15 @@ row without it renders exactly as before (every existing golden is unchanged):
   through, both ways. The shared `networkPolicy.intraNamespace` stays the default.
 - `eksEgress.internetHTTPS: false` leaves out the "internet HTTPS" egress rule
   and keeps the other `eksEgress` rules (API server, Pod Identity Agent, DNS).
+  It is refused while `networkPolicy.eksEgress` is not enabled (it would do nothing).
 - `tailnetPorts.<tailnet>` is a list of ports (`port`, `endPort`, `protocol`)
   that replaces that tailnet's `ports` or `allPorts` for the row. The tailnet
   must be one the row lists in `tailnets`. An empty list renders no rule for the
   tailnet (a rule without `ports` would admit every port, so empty means none).
-  The `shared` rule keeps every port unless every tailnet the row lists has an
-  override; it then carries the union of the overridden ports, and is left out
-  when that union is empty.
+  The override must name EVERY tailnet the row lists (a partial one is refused:
+  the others, and with them the `shared` rule, would stay on every port). With
+  an override the `shared` rule carries the union of the overridden ports, and
+  is left out when that union is empty.
 
 A row's `extraPolicies` renders each entry as a further NetworkPolicy in the
 row's namespace: `name` (not the baseline's, its `-optout` or another entry's),

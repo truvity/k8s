@@ -1,0 +1,5 @@
+# expect: has no effect while networkPolicy.eksEgress is not enabled
+projects:
+  - name: shop
+    kind: product
+    networkPolicy: {eksEgress: {internetHTTPS: false}}

@@ -55,10 +55,11 @@ on every port, which no tailnet owns.
 A row's networkPolicy.tailnetPorts.<tailnet> replaces that tailnet's `ports` or
 `allPorts` for this row only (the tailnet must be one the row lists). An empty
 list renders NO rule for that tailnet: a NetworkPolicy rule with no `ports`
-admits every port, so the empty list means "none", never "all". The `shared`
-rule keeps every port, unless every tailnet the row lists has an override: it
-then carries the union of the overridden ports, and is left out when that union
-is empty.
+admits every port, so the empty list means "none", never "all". The override
+must name EVERY tailnet the row lists (a partial one is refused: the others, and
+with them the `shared` rule, would stay on every port). With an override the
+`shared` rule carries the union of the overridden ports, and is left out when
+that union is empty.
 Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p)
 */}}
 {{- define "guardrails-projects.tailnetIngress" -}}
@@ -69,7 +70,10 @@ Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p)
 {{- range $name := keys $ov | sortAlpha -}}
 {{- if not (has $name ($row.tailnets | default list)) }}{{ fail (printf "projects %s: networkPolicy.tailnetPorts.%s: the row does not list tailnet %s in tailnets" $row.name $name $name) }}{{ end -}}
 {{- end -}}
-{{- $allOverridden := and $row.tailnets (eq (len ($row.tailnets | default list)) (len $ov)) -}}
+{{- /* A partial override would leave the other tailnets, and with them the `shared` rule, on every port: the override must name every tailnet the row lists. */ -}}
+{{- if and $ov (ne (len $ov) (len ($row.tailnets | default list))) -}}
+{{- fail (printf "projects %s: networkPolicy.tailnetPorts names %d of the %d tailnets the row lists: name every one of them (an empty list for none), or none" $row.name (len $ov) (len ($row.tailnets | default list))) -}}
+{{- end -}}
 {{- $union := list -}}
 {{- if and $row.tailnets (not $t.enabled) -}}
 {{- fail (printf "projects %s: lists tailnets, but networkPolicy.tailnetIngress is not enabled" $row.name) -}}
@@ -101,7 +105,7 @@ Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p)
 {{- if not $s.peers }}{{ fail "networkPolicy.tailnetIngress.shared.peers: at least one peer is required when enabled" }}{{ end -}}
 {{- $shared := dict "description" (printf "tailnets, shared (compatibility): %s" $s.reason) "from" $s.peers -}}
 {{- $emitShared := true -}}
-{{- if and $allOverridden $ov -}}
+{{- if $ov -}}
 {{- if $union }}{{ $_ := set $shared "ports" (uniq $union) }}{{ else }}{{ $emitShared = false }}{{ end -}}
 {{- end -}}
 {{- if $emitShared }}{{ $out = append $out $shared }}{{ end -}}

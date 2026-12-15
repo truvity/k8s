@@ -304,7 +304,7 @@ imageAllowList:
 #       networkPolicy:                     # optional: this row's departures from the shared baseline above
 #         intraNamespace: false            # drop the rule that lets the namespace's own pods through (both ways)
 #         eksEgress: {internetHTTPS: false}   # drop the internet HTTPS egress rule, keep the API server, Pod Identity Agent and DNS
-#         tailnetPorts:                    # replace a listed tailnet's ports for this row; [] = no rule for it (never "every port")
+#         tailnetPorts:                    # replace the ports of EVERY tailnet the row lists (a partial list is refused); [] = no rule for it (never "every port")
 #           corp: [{port: 8443, protocol: TCP}]
 #       extraPolicies:                     # further NetworkPolicies in the row's namespace (a union with the baseline)
 #         - name: shop-transition
