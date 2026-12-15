@@ -225,41 +225,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: tenant-baseline-tailnet-1
-  namespace: narrow
-spec:
-  podSelector:
-    matchLabels:
-      cnpg.io/cluster: primary-pg
-  policyTypes:
-    - Ingress
-  ingress:
-    # tailnet corp, row ports
-    - from:
-      - namespaceSelector:
-          matchLabels:
-            example.com/tailnet: corp
-        podSelector:
-          matchLabels:
-            app.kubernetes.io/name: tailscaled
-      - ipBlock:
-          cidr: 10.0.4.10/32
-      ports:
-      - port: 5432
-        protocol: TCP
-    # tailnets, shared (compatibility): the EC2 routers masquerade into the public subnet
-    - from:
-      - ipBlock:
-          cidr: 10.0.0.0/22
-      ports:
-      - port: 5432
-        protocol: TCP
-
----
-# Source: guardrails-projects/templates/network-policies.yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
   name: tenant-transition
   namespace: narrow
   labels:
