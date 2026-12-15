@@ -122,6 +122,36 @@ labelGuard:
   allowedUserPrefixes: []
   allowedGroups: []
 
+# The create guard: a ValidatingAdmissionPolicy that lets only the named
+# principals create a namespace. A namespace made outside the platform's own
+# render gets none of what the platform renders for its namespaces (labels,
+# baseline NetworkPolicy, quota), so refusing the create closes the gap at the
+# door. Off by default.
+createGuard:
+  enabled: false
+  name: cluster-baseline-namespace-create
+  # Warn and Audit first; Deny once the audit log shows only the expected
+  # principals.
+  validationActions: [Warn, Audit]
+  # Ignore: a warning guard must never block a namespace. Use Fail together
+  # with Deny.
+  failurePolicy: Ignore
+  # Names the guard never looks at: the ones the control plane creates and
+  # re-creates itself. Extend it for a namespace another owner must create.
+  excludeNamespaces:
+    - kube-system
+    - kube-public
+    - kube-node-lease
+    - default
+  # Names starting with one of these are skipped too. Empty by default.
+  excludeNamePrefixes: []
+  # The principals that may create a namespace: exact user names, user name
+  # prefixes (an assumed role's session names vary) and groups. Name at least
+  # one, or nobody could create a namespace.
+  allowedUsers: []
+  allowedUserPrefixes: []
+  allowedGroups: []
+
 # --- Opt-in per namespace ----------------------------------------------------
 # Each block below renders nothing until a namespace is listed under it. The
 # namespaces must already exist: these objects are namespaced and do not

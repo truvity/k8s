@@ -1139,6 +1139,34 @@ the request set, changed or removed. It only validates; it never mutates.
 | `labelGuard.allowedUserPrefixes` | `[]` | User name prefixes, for principals whose session part varies (an assumed IAM role: its `assumed-role/<role>/` ARN prefix). |
 | `labelGuard.allowedGroups` | `[]` | Groups the guard does not look at. |
 
+### The create guard
+
+`createGuard.enabled` (default `false`) renders a `ValidatingAdmissionPolicy`
+and its binding that let only named principals create a namespace. A namespace
+made outside the platform's own render (by hand, by another tool) gets none of
+what the platform renders for its namespaces: no Pod Security labels, no
+baseline NetworkPolicy, no quota. Refusing the create closes that gap at the
+door. Pair it with an alert on namespaces that lack their baseline, for the
+ones that already exist.
+
+A request from an allowed principal is not looked at, nor is a name in
+`excludeNamespaces` or one starting with an `excludeNamePrefixes` entry. Any
+other `CREATE` fails; the message names the namespace and the user. Updates
+and deletes are not looked at. Roll it out like the label guard: `Warn` and
+`Audit` first, `Deny` once the audit log shows only the expected principals.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `createGuard.enabled` | `false` | Render the policy and its binding. Needs at least one allowed principal. |
+| `createGuard.name` | `cluster-baseline-namespace-create` | Name of both objects. |
+| `createGuard.validationActions` | `[Warn, Audit]` | Any of `Warn`, `Audit`, `Deny`. |
+| `createGuard.failurePolicy` | `Ignore` | `Ignore` or `Fail`. Use `Fail` together with `Deny`. |
+| `createGuard.excludeNamespaces` | the four control-plane namespaces | Names the guard never looks at: `kube-system`, `kube-public`, `kube-node-lease` and `default`, which the control plane creates and re-creates itself. |
+| `createGuard.excludeNamePrefixes` | `[]` | Names starting with one of these are skipped too. |
+| `createGuard.allowedUsers` | `[]` | Exact user names that may create a namespace. |
+| `createGuard.allowedUserPrefixes` | `[]` | User name prefixes, for principals whose session part varies (an assumed IAM role: its `assumed-role/<role>/` ARN prefix). |
+| `createGuard.allowedGroups` | `[]` | Groups that may create a namespace. |
+
 ### Opt-in extras
 
 Each renders nothing until a namespace is listed under it, and none of them
