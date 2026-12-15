@@ -1589,13 +1589,9 @@ row without it renders exactly as before (every existing golden is unchanged):
   that replaces that tailnet's `ports` or `allPorts` for the row. The tailnet
   must be one the row lists in `tailnets`. An empty list renders no rule for the
   tailnet (a rule without `ports` would admit every port, so empty means none).
-  An entry may carry a `podSelector`: its port then reaches only the pods that
-  selector matches. The baseline selects every pod, so such entries are rendered
-  in a policy of their own, `<networkPolicy.name>-tailnet-<n>` (one per distinct
-  selector, n from 1 in the order of the selectors as sorted JSON), with
-  `Ingress` only. The `shared` rule keeps every port unless every tailnet the
-  row lists has an override; it then carries the union of the overridden ports
-  (per policy), and is left out when that union is empty.
+  The `shared` rule keeps every port unless every tailnet the row lists has an
+  override; it then carries the union of the overridden ports, and is left out
+  when that union is empty.
 
 A row's `extraPolicies` renders each entry as a further NetworkPolicy in the
 row's namespace: `name` (not the baseline's, its `-optout` or another entry's),

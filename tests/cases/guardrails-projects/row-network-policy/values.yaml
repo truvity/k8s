@@ -1,6 +1,6 @@
 # A row's own networkPolicy override and extra policies. `plain` has neither and
 # renders as the shared baseline does. `narrow` drops its own-pods rule, the
-# internet HTTPS egress, narrows corp to 8443, and to 5432 for the pods of one cluster only (a policy of its own), and gives partner no ingress (an
+# internet HTTPS egress, narrows corp to 8443 and gives partner no ingress (an
 # empty list renders no rule: a rule without ports would admit every port), and
 # carries a temporary policy that keeps what the baseline dropped. `closed` has
 # an override for each tailnet it lists, all empty: no tailnet rule and no
@@ -41,9 +41,7 @@ projects:
       intraNamespace: false
       eksEgress: {internetHTTPS: false}
       tailnetPorts:
-        corp:
-          - {port: 8443, protocol: TCP}
-          - {port: 5432, protocol: TCP, podSelector: {matchLabels: {cnpg.io/cluster: primary-pg}}}
+        corp: [{port: 8443, protocol: TCP}]
         partner: []
     extraPolicies:
       - name: tenant-transition

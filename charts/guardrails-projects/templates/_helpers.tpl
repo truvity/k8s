@@ -55,22 +55,15 @@ on every port, which no tailnet owns.
 A row's networkPolicy.tailnetPorts.<tailnet> replaces that tailnet's `ports` or
 `allPorts` for this row only (the tailnet must be one the row lists). An empty
 list renders NO rule for that tailnet: a NetworkPolicy rule with no `ports`
-admits every port, so the empty list means "none", never "all". An entry may
-carry a `podSelector`: its port then reaches only the pods that selector
-matches, which a rule cannot say inside the baseline (it selects every pod), so
-those entries are rendered per distinct selector in a policy of their own
-(`<networkPolicy.name>-tailnet-<n>`, n from 1 in the order of the sorted
-selectors). `.group` picks the entries rendered by one call: "" (the default)
-for the baseline, the selector as JSON for its own policy. The `shared` rule
-keeps every port, unless every tailnet the row lists has an override: it then
-carries the union of the overridden ports of the group, and is left out when
-that union is empty.
-Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p "group" "")
+admits every port, so the empty list means "none", never "all". The `shared`
+rule keeps every port, unless every tailnet the row lists has an override: it
+then carries the union of the overridden ports, and is left out when that union
+is empty.
+Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p)
 */}}
 {{- define "guardrails-projects.tailnetIngress" -}}
 {{- $t := .root.Values.networkPolicy.tailnetIngress | default dict -}}
 {{- $row := .row -}}
-{{- $group := .group | default "" -}}
 {{- $out := list -}}
 {{- $ov := (($row.networkPolicy | default dict).tailnetPorts | default dict) -}}
 {{- range $name := keys $ov | sortAlpha -}}
@@ -94,14 +87,11 @@ Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p 
 {{- $rule := dict "description" (printf "tailnet %s" $name) "from" (concat (list $router) ($tn.peers | default list)) -}}
 {{- $emit := true -}}
 {{- if hasKey $ov $name -}}
-{{- $rowPorts := list -}}
-{{- range $e := index $ov $name | default list -}}
-{{- if eq (ternary (toJson $e.podSelector) "" (hasKey $e "podSelector")) $group }}{{ $rowPorts = append $rowPorts (omit $e "podSelector") }}{{ end -}}
-{{- end -}}
+{{- $rowPorts := index $ov $name | default list -}}
 {{- $union = concat $union $rowPorts -}}
 {{- if $rowPorts }}{{ $_ := set $rule "ports" $rowPorts }}{{ $_ := set $rule "description" (printf "tailnet %s, row ports" $name) }}{{ else }}{{ $emit = false }}{{ end -}}
 {{- else -}}
-{{- if $group }}{{ $emit = false }}{{ else }}{{ with $tn.ports }}{{ $_ := set $rule "ports" . }}{{ end }}{{ end -}}
+{{- with $tn.ports }}{{ $_ := set $rule "ports" . }}{{ end -}}
 {{- end -}}
 {{- if $emit }}{{ $out = append $out $rule }}{{ end -}}
 {{- end -}}
@@ -113,8 +103,6 @@ Called as: include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p 
 {{- $emitShared := true -}}
 {{- if and $allOverridden $ov -}}
 {{- if $union }}{{ $_ := set $shared "ports" (uniq $union) }}{{ else }}{{ $emitShared = false }}{{ end -}}
-{{- else if $group -}}
-{{- $emitShared = false -}}
 {{- end -}}
 {{- if $emitShared }}{{ $out = append $out $shared }}{{ end -}}
 {{- end -}}

@@ -221,43 +221,6 @@
           "type": "array"
         }
       }
-    },
-    "tailnetPort": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "port"
-      ],
-      "properties": {
-        "port": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 65535
-            },
-            {
-              "type": "string",
-              "minLength": 1
-            }
-          ]
-        },
-        "endPort": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        "protocol": {
-          "enum": [
-            "TCP",
-            "UDP",
-            "SCTP"
-          ]
-        },
-        "podSelector": {
-          "type": "object"
-        }
-      }
     }
   },
   "properties": {
@@ -693,7 +656,7 @@
                   "type": "array",
                   "uniqueItems": true,
                   "items": {
-                    "$ref": "#/definitions/tailnetPort"
+                    "$ref": "#/definitions/networkPort"
                   }
                 }
               }
