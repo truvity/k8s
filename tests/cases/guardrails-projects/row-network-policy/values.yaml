@@ -4,8 +4,7 @@
 # empty list renders no rule: a rule without ports would admit every port), and
 # carries a temporary policy that keeps what the baseline dropped. `closed` has
 # an override for each tailnet it lists, all empty: no tailnet rule and no
-# shared rule. `partial` overrides one of two tailnets: the shared rule stays
-# on every port because the other tailnet is not narrowed.
+# shared rule. An override must name every tailnet a row lists (negative fixture).
 networkPolicy:
   name: tenant-baseline
   ingress:
@@ -60,9 +59,3 @@ projects:
     networkPolicy:
       tailnetPorts:
         corp: []
-  - name: partial
-    kind: product
-    tailnets: [corp, partner]
-    networkPolicy:
-      tailnetPorts:
-        corp: [{port: 8443, protocol: TCP}]

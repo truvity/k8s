@@ -1,0 +1,12 @@
+# expect: name every one of them
+# A row that lists corp and partner and narrows only corp would leave partner, and the shared rule, on every port.
+networkPolicy:
+  tailnetIngress:
+    enabled: true
+    routerLabel: example.com/tailnet
+    tailnets: {corp: {allPorts: true}, partner: {allPorts: true}}
+projects:
+  - name: shop
+    kind: product
+    tailnets: [corp, partner]
+    networkPolicy: {tailnetPorts: {corp: [{port: 8443, protocol: TCP}]}}

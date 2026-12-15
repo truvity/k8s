@@ -26,7 +26,10 @@ Prunable: the Namespace carries the protection.
 {{- $intra := $np.intraNamespace }}
 {{- if hasKey $override "intraNamespace" }}{{ $intra = $override.intraNamespace }}{{ end }}
 {{- $skipInternet := false }}
-{{- if hasKey ($override.eksEgress | default dict) "internetHTTPS" }}{{ $skipInternet = not $override.eksEgress.internetHTTPS }}{{ end }}
+{{- if hasKey ($override.eksEgress | default dict) "internetHTTPS" }}
+{{- if and (not $override.eksEgress.internetHTTPS) (not ($np.eksEgress | default dict).enabled) }}{{ fail (printf "projects %s: networkPolicy.eksEgress.internetHTTPS: false has no effect while networkPolicy.eksEgress is not enabled" $p.name) }}{{ end }}
+{{- $skipInternet = not $override.eksEgress.internetHTTPS }}
+{{- end }}
 {{- $egress := concat ($np.egress | default list) (include "guardrails-projects.eksEgress" (dict "Values" $.Values "skipInternet" $skipInternet) | fromYamlArray) }}
 {{- $rules := dict "ingress" (concat ($np.ingress | default list) (include "guardrails-projects.tailnetIngress" (dict "root" $ "row" $p) | fromYamlArray)) "egress" $egress }}
 {{- range $variant := ternary (list "baseline" "optout") (list "baseline") (not (empty $optOut)) }}
