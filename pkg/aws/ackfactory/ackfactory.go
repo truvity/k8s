@@ -895,7 +895,10 @@ func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, project
 // dotted name differs from every default one (it ends in ".ack-project"). The
 // identity policy scopes the builder; the boundary supplies the entrapment
 // (the tag requirement and the child-boundary allow-list).
-func newBuilderRole(ctx *pulumi.Context, c, home Cluster, boundary, roleName, project string, controllers []string, policy string, ro []pulumi.ResourceOption) error {
+func newBuilderRole(
+	ctx *pulumi.Context, c, home Cluster, boundary, roleName, project string,
+	controllers []string, policy string, ro []pulumi.ResourceOption,
+) error {
 	if controllers == nil {
 		controllers = DefaultProjectControllers()
 	}
