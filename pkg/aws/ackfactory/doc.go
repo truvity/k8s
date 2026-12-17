@@ -20,6 +20,9 @@
 //     ProjectRolesOptions tighten its identity policy: tag guards, key
 //     management without key policy or retirement, no SSM or DynamoDB, one
 //     boundary for the roles it mints, Pod Identity for the EKS controller.
+//     A builder can also live in a customer's own account
+//     (ProjectRolesOptions.AccountID); the cluster's controllers then list it
+//     in Cluster.ForeignBuilders.
 //   - EmployeeRoles: the same for employee sandboxes, every tightening on and
 //     keyed on the role's own project and cluster tags, so one policy document
 //     serves every sandbox.
