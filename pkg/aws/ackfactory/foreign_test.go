@@ -96,7 +96,7 @@ func TestForeignBuildersThatCannotBeABuilderOfTheClusterAreRefused(t *testing.T)
 		"wildcard":         "arn:part:iam::acct-customer:role/c1-*.ack-project",
 		"wildcard account": "arn:part:iam::*:role/c1-acme-shop-eu.ack-project",
 		"path":             "arn:part:iam::acct-customer:role/x/c1-acme-shop-eu.ack-project",
-		"partition":        "arn:aws:iam::acct-customer:role/c1-acme-shop-eu.ack-project",
+		"partition":        "arn:other:iam::acct-customer:role/c1-acme-shop-eu.ack-project",
 		"not a role":       "arn:part:iam::acct-customer:policy/c1-acme-shop-eu.ack-project",
 	} {
 		t.Run(name, func(t *testing.T) {
