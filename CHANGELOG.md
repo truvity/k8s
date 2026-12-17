@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.54.0
+
+- `pkg/aws/ackfactory`: **a builder role can live in another account (a customer's own account).** `Cluster.ForeignBuilders` lists, by exact ARN, builder roles of the cluster's projects in other accounts; every controller (`IAM` with `withProjectAssume`, `EKSWith` with `ProjectAssume`, and the service controllers) may then assume them, after the two own-account patterns. Each entry must be a role ARN with no path or wildcard, in the cluster's partition, in another account, named as a builder of the cluster (`<cluster>-ack-project-<project>` or `<cluster>-<...>.ack-project`); `Validate` refuses the rest and duplicates. `ProjectRolesOptions.AccountID` creates the builders in that account (pass a provider of it in `ResourceOptions`): their boundary and identity policy name it, their trust still names the cluster account's controllers. It is refused with `PodIdentity`, since an association belongs to the cluster's account. With neither set nothing renders differently: the service controllers' policy document is byte-identical (now rendered from a list), so nothing to do on bump.
+
 ## v0.53.0
 
 - `cluster-baseline`: **a create guard.** The new `createGuard` block (off by default) renders a ValidatingAdmissionPolicy and its binding that let only named principals (`allowedUsers`, `allowedUserPrefixes`, `allowedGroups`) create a namespace. The control-plane namespaces are excluded by default (`excludeNamespaces`), and `excludeNamePrefixes` skips more. `[Warn, Audit]` and `failurePolicy: Ignore` by default; add `Deny` (with `Fail`) once the audit log shows only the expected principals. Enabled with no principal, or with a quote in one, the render fails. Nothing renders until it is enabled, so nothing to do on bump.

@@ -2,6 +2,7 @@ package ackfactory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -39,6 +40,16 @@ type Cluster struct {
 	Region string
 	// Partition is the ARN partition. Empty means DefaultPartition.
 	Partition string
+	// ForeignBuilders are builder roles of this cluster's projects that live
+	// in ANOTHER account (a customer's own account), by exact ARN: the
+	// controllers may assume them too (IAM with withProjectAssume, EKSWith
+	// with ProjectAssume, and every service controller). Each is a role ARN
+	// with no path, in this partition, in an account other than AccountID,
+	// named as a builder of this cluster: "<Name>-ack-project-<project>" or
+	// "<Name>-<...>.ack-project". The builder's own trust still decides who
+	// may assume it (see ProjectRolesOptions.AccountID). Empty: the
+	// controllers assume builders in their own account only, as before.
+	ForeignBuilders []string
 }
 
 func (c Cluster) partition() string {
@@ -67,11 +78,48 @@ func (c Cluster) roleARN(name string) string {
 // default shape "<cluster>-ack-project-*" and the dotted shape
 // "<cluster>-*.ack-project" (see ProjectRole.BuilderName). The trust policy of
 // each builder, not this pattern, decides which controllers may assume it.
+//
+// The ForeignBuilders follow, by exact ARN.
 func (c Cluster) projectAssumeResources() []string {
-	return []string{
+	return append([]string{
 		c.roleARN(c.Name + "-ack-project-*"),
 		c.roleARN(c.Name + "-*" + BuilderSuffix),
+	}, c.ForeignBuilders...)
+}
+
+// foreignBuilderARN matches a role ARN with no path: partition, account, name.
+var foreignBuilderARN = regexp.MustCompile(`^arn:([a-z-]+):iam::([^:*?/]+):role/([^/*?]+)$`)
+
+// validateForeignBuilder refuses a ForeignBuilders entry that is not a
+// builder of this cluster in another account.
+func (c Cluster) validateForeignBuilder(arn string) error {
+	m := foreignBuilderARN.FindStringSubmatch(arn)
+	if m == nil {
+		return fmt.Errorf("cluster: foreign builder %q is not a role ARN with no path and no wildcard", arn)
 	}
+
+	partition, account, name := m[1], m[2], m[3]
+
+	var errs []error
+
+	if partition != c.partition() {
+		errs = append(errs, fmt.Errorf("cluster: foreign builder %q is not in partition %q", arn, c.partition()))
+	}
+
+	if account == c.AccountID {
+		errs = append(errs, fmt.Errorf("cluster: foreign builder %q is in the cluster's own account: its own-account builders need no entry", arn))
+	}
+
+	defaultShape := strings.HasPrefix(name, c.Name+"-ack-project-") && len(name) > len(c.Name+"-ack-project-")
+	dottedShape := strings.HasPrefix(name, c.Name+"-") && strings.HasSuffix(name, BuilderSuffix) &&
+		len(name) > len(c.Name+"-"+BuilderSuffix)
+
+	if !defaultShape && !dottedShape {
+		errs = append(errs, fmt.Errorf("cluster: foreign builder %q is not named as a builder of cluster %q (%s-ack-project-<project> or %s-<...>%s)",
+			arn, c.Name, c.Name, c.Name, BuilderSuffix))
+	}
+
+	return errors.Join(errs...)
 }
 
 func (c Cluster) iamARN(suffix string) string {
@@ -92,6 +140,24 @@ func (c Cluster) Validate() error {
 
 	if c.Region == "" {
 		errs = append(errs, errors.New("cluster: Region is empty"))
+	}
+
+	seen := map[string]bool{}
+
+	for _, arn := range c.ForeignBuilders {
+		if seen[arn] {
+			errs = append(errs, fmt.Errorf("cluster: foreign builder %q is listed twice", arn))
+
+			continue
+		}
+
+		seen[arn] = true
+
+		if c.Name != "" && c.AccountID != "" {
+			if err := c.validateForeignBuilder(arn); err != nil {
+				errs = append(errs, err)
+			}
+		}
 	}
 
 	return errors.Join(errs...)
@@ -436,14 +502,17 @@ func deployService(ctx *pulumi.Context, c Cluster, o ServicesOptions, svc Servic
 		boundary = o.Boundary
 	}
 
-	assume := c.projectAssumeResources()
+	assume, err := json.Marshal(c.projectAssumeResources())
+	if err != nil {
+		return fmt.Errorf("render assume resources: %w", err)
+	}
 
 	policyDoc := fmt.Sprintf(
 		`{"Version":"2012-10-17","Statement":[`+
 			`{"Effect":"Allow","Action":%q,"Resource":"*"},`+
 			`{"Sid":"AssumeProjectRoles","Effect":"Allow",`+
-			`"Action":["sts:AssumeRole","sts:TagSession"],"Resource":[%q,%q]}]}`,
-		svc.Action, assume[0], assume[1])
+			`"Action":["sts:AssumeRole","sts:TagSession"],"Resource":%s}]}`,
+		svc.Action, assume)
 
 	trust := fmt.Sprintf(
 		`{"Version":"2012-10-17","Statement":[{"Effect":"Allow",`+
@@ -620,6 +689,17 @@ type ProjectRolesOptions struct {
 	Controllers []string
 	// ResourceOptions apply to every resource, normally the AWS provider.
 	ResourceOptions []pulumi.ResourceOption
+	// AccountID is the account the builder roles are created in when it is
+	// not the cluster's: a customer's own account, reached through a provider
+	// of that account in ResourceOptions. The builders' boundary and identity
+	// policy then name that account; their trust still names the cluster's
+	// controllers (the cluster account's root, narrowed to the controller
+	// roles by aws:PrincipalArn). The cluster's controller program must list
+	// each such builder in Cluster.ForeignBuilders, or the controllers cannot
+	// assume it. Refused with PodIdentity: an association belongs to the
+	// cluster's account, so a builder elsewhere cannot make it. Empty, or the
+	// cluster's own account: the builders are the cluster account's, as before.
+	AccountID string
 
 	// The fields below are opt-in tightenings of the role's identity policy.
 	// All zero: the policy is the one earlier releases rendered, plus the
@@ -749,6 +829,20 @@ func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, project
 		return errors.New("options: BucketPrefix holds a wildcard")
 	}
 
+	// home is the account the builders live in: the cluster's, or AccountID.
+	home := c
+	if o.AccountID != "" {
+		if strings.ContainsAny(o.AccountID, "*?:/") {
+			return fmt.Errorf("options: AccountID %q is not an account ID", o.AccountID)
+		}
+
+		if o.PodIdentity && o.AccountID != c.AccountID {
+			return errors.New("options: PodIdentity needs the builders in the cluster's account (AccountID is another)")
+		}
+
+		home.AccountID = o.AccountID
+	}
+
 	seen := map[string]bool{}
 
 	for _, p := range projects {
@@ -783,9 +877,9 @@ func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, project
 			}
 		}
 
-		policy := projectPolicy(c, p.Name, roleName, ssm, o.ForbiddenRoles, t)
+		policy := projectPolicy(home, p.Name, roleName, ssm, o.ForbiddenRoles, t)
 
-		if err := newBuilderRole(ctx, c, o.Boundary, roleName, p.Name, o.Controllers, policy, o.ResourceOptions); err != nil {
+		if err := newBuilderRole(ctx, c, home, o.Boundary, roleName, p.Name, o.Controllers, policy, o.ResourceOptions); err != nil {
 			return fmt.Errorf("project role for %s: %w", p.Name, err)
 		}
 	}
@@ -793,14 +887,15 @@ func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, project
 	return nil
 }
 
-// newBuilderRole registers the builder role roleName, tagged with the project
-// and cluster, trusting the controllers, with its inline policy. The Pulumi
+// newBuilderRole registers the builder role roleName in home's account, tagged
+// with the project and cluster, trusting the controllers of cluster c, with its
+// inline policy. The Pulumi
 // names are the role name and "<role name>-policy": for the default shape
 // "<cluster>-ack-project-<project>" those are what they always were, and a
 // dotted name differs from every default one (it ends in ".ack-project"). The
 // identity policy scopes the builder; the boundary supplies the entrapment
 // (the tag requirement and the child-boundary allow-list).
-func newBuilderRole(ctx *pulumi.Context, c Cluster, boundary, roleName, project string, controllers []string, policy string, ro []pulumi.ResourceOption) error {
+func newBuilderRole(ctx *pulumi.Context, c, home Cluster, boundary, roleName, project string, controllers []string, policy string, ro []pulumi.ResourceOption) error {
 	if controllers == nil {
 		controllers = DefaultProjectControllers()
 	}
@@ -828,7 +923,7 @@ func newBuilderRole(ctx *pulumi.Context, c Cluster, boundary, roleName, project 
 	role, err := iam.NewRole(ctx, roleName, &iam.RoleArgs{
 		Name:                pulumi.String(roleName),
 		AssumeRolePolicy:    pulumi.String(trust),
-		PermissionsBoundary: pulumi.String(c.policyARN(boundary)),
+		PermissionsBoundary: pulumi.String(home.policyARN(boundary)),
 		Tags: pulumi.StringMap{
 			"project": pulumi.String(project),
 			"cluster": pulumi.String(c.Name),
