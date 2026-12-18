@@ -229,6 +229,12 @@ podIdentityAdmission:
   # checked: allow it only where the namespace's Roles are bounded to their
   # account.
   allowTargetRoleRef: false
+  # The classes of the platform's roles under a namespace's own prefix that no
+  # workload may bind or (with checkTarget) hop into, as role-name suffixes:
+  # for a vendor-first prefix `<cluster>-<namespace>.`, its ACK builder
+  # `<cluster>-<namespace>.ack-project`. [] renders nothing.
+  #   reservedRoleSuffixes: [.ack-project]
+  reservedRoleSuffixes: []
 
 # --- Image allow-list ---------------------------------------------------------
 # A ValidatingAdmissionPolicy and its binding for the images of a namespace's

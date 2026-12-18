@@ -1,0 +1,15 @@
+# The platform's role classes under a namespace's own prefix are reserved
+# (`reservedRoleSuffixes`): `shop`'s vendor-first prefix covers its ACK builder
+# `prod-acme-shop-eu.ack-project` and its secret writer
+# `prod-acme-shop-eu.eso-writer`, which no association may bind or hop into.
+# Its other roles, in its own account and across, stay as with checkTarget.
+podIdentityAdmission:
+  enabled: true
+  checkTarget: true
+  reservedRoleSuffixes: [.eso-writer, .ack-project]
+projects:
+  - name: shop
+    kind: product
+    podIdentityRolePrefixes:
+      - "arn:example:iam::acct-one:role/prod-acme-shop-eu."
+    podIdentityTargetAccounts: ["acct-two"]

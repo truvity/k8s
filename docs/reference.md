@@ -1686,6 +1686,14 @@ default (`[]`). With no account for a namespace, every `targetRoleARN` is refuse
 namespace whose name starts with the role-name part of a prefix. The policy cannot read
 the `Role`, so its account is not checked: allow it only where the namespace's `Role`s
 are bounded to their account. The same `validationActions` apply to the target checks.
+`podIdentityAdmission.reservedRoleSuffixes` (default `[]`, nothing rendered) lists
+the classes of the platform's roles that sit under a namespace's own prefix but are
+never a workload's, as role-name suffixes (`.ack-project`): `spec.roleARN` and
+`spec.roleRef.from.name`, and with `checkTarget` `spec.targetRoleARN` and
+`spec.targetRoleRef.from.name`, may not end with one. A vendor-first prefix
+`<cluster>-<namespace>.` covers the namespace's ACK builder
+`<cluster>-<namespace>.ack-project`; the builder's trust admits only the ACK
+controllers, and this refuses the association too.
 Exempt by name, because their associations
 bind other namespaces by design: `podIdentityAdmission.exemptNamespaces` (a
 database operator's, say) and the `associationNamespace` of every

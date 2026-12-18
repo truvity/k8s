@@ -31,7 +31,16 @@ spec.targetRoleARN and spec.targetRoleRef:
   - spec.targetRoleRef is refused unless `allowTargetRoleRef` is true; then it
     is checked like roleRef (same namespace, a name from a prefix). The Role's
     account cannot be read by the policy, so allow it only where the
-    namespace's own Roles are bounded to their account. Exempt by name: `podIdentityAdmission.
+    namespace's own Roles are bounded to their account.
+
+`podIdentityAdmission.reservedRoleSuffixes` (default []: nothing is rendered and
+the output is unchanged) names the classes of the platform's roles that sit
+under a namespace's own prefix but are never a workload's, such as its ACK
+builder `<prefix>.ack-project`: spec.roleARN and spec.roleRef.from.name, and
+with checkTarget spec.targetRoleARN and spec.targetRoleRef.from.name, may not
+end with one of them. A vendor-first prefix `<cluster>-<namespace>.` covers the
+builder's name; this keeps an association from binding or hopping into it. The
+role's trust is the first refusal; this is the second. Exempt by name: `podIdentityAdmission.
 exemptNamespaces` and the `associationNamespace` of every
 `podIdentities.associations` entry, whose associations bind other namespaces
 by design (the platform's, not a project's). A namespace is named by
@@ -103,6 +112,10 @@ spec:
     - name: targetAccounts
       expression: {{ $targetAccounts | toJson | toJson }}
 {{- end }}
+{{- with $pa.reservedRoleSuffixes }}
+    - name: reservedRoleSuffixes
+      expression: {{ . | uniq | sortAlpha | toJson | toJson }}
+{{- end }}
   validations:
     - expression: "has(object.spec.namespace) && object.spec.namespace == object.metadata.namespace"
       message: "a PodIdentityAssociation binds the namespace it lives in: spec.namespace must equal metadata.namespace"
@@ -129,6 +142,20 @@ spec:
            object.spec.roleRef.from.name.startsWith(p.substring(p.lastIndexOf('/') + 1))))
       message: "spec.roleRef must name a Role of this namespace's project: roleRef.from.namespace absent or this namespace, and a name that starts with the role-name part of one of its podIdentityRolePrefixes"
       reason: Forbidden
+{{- if $pa.reservedRoleSuffixes }}
+    - expression: >-
+        variables.reservedRoleSuffixes.all(s,
+          (!has(object.spec.roleARN) || !object.spec.roleARN.endsWith(s)) &&
+          (!has(object.spec.roleRef) || !has(object.spec.roleRef.from) || !has(object.spec.roleRef.from.name) ||
+           !object.spec.roleRef.from.name.endsWith(s))
+{{- if $pa.checkTarget }} &&
+          (!has(object.spec.targetRoleARN) || !object.spec.targetRoleARN.endsWith(s)) &&
+          (!has(object.spec.targetRoleRef) || !has(object.spec.targetRoleRef.from) || !has(object.spec.targetRoleRef.from.name) ||
+           !object.spec.targetRoleRef.from.name.endsWith(s))
+{{- end }})
+      message: "the role is one of the platform's (podIdentityAdmission.reservedRoleSuffixes), not a workload's: an association may not bind it{{ if $pa.checkTarget }} or hop into it{{ end }}"
+      reason: Forbidden
+{{- end }}
 {{- if $pa.checkTarget }}
     - expression: >-
         !(object.metadata.namespace in variables.rolePrefixes) || !has(object.spec.targetRoleARN) ||
