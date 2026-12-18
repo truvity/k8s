@@ -801,6 +801,15 @@ Only the name changes: the role carries the same `project` and `cluster` tags,
 boundary, trust and identity policy as the default shape, except that the
 `ProtectTags` deny of touching "the role itself" names the dotted role.
 
+A product installed once per customer names its resources after the
+installation, not the product, so a builder scoped to `Name` would reach every
+customer's installation. `ProjectRole.Installation` scopes a dotted builder to
+`<vendor>-<name>-<customer>[-<part>]` instead: the policy's name patterns, the
+`project` tag and the default SSM prefix `/business/<installation>`. Its policy
+is then the default builder's for a project named after the installation, and
+only the role's name differs. It needs `Vendor` and `Customer`; `ProjectRoles`
+refuses it on the default shape.
+
 The two shapes can exist for one project at once: list the project twice, once
 without the new fields and once with them (or once per customer or part). The
 Pulumi names of a role are its role name and `<role name>-policy`, so the
