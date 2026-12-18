@@ -607,6 +607,32 @@ type ProjectRole struct {
 	// two shapes can exist at once for one project: list the project twice,
 	// once without these fields and once with them (see ProjectRoles).
 	Vendor, Customer, Part string
+
+	// Installation scopes a dotted builder to its whole installation,
+	// "<Vendor>-<Name>-<Customer>[-<Part>]", instead of to Name: the policy's
+	// name patterns, the project tag and the default SSM prefix
+	// "/business/<installation>" take the installation, so the builder of one
+	// customer's installation reaches none of another's. It is for a product
+	// installed once per customer, whose resources start with
+	// "<cluster>-<installation>": the policy is then the default builder's for
+	// a project named after the installation, only the role's name differs.
+	// It needs Vendor and Customer.
+	Installation bool
+}
+
+// scope is what the builder's policy, tag and default SSM prefix are about:
+// Name, or with Installation the whole installation.
+func (p ProjectRole) scope() string {
+	if !p.Installation {
+		return p.Name
+	}
+
+	s := p.Vendor + "-" + p.Name + "-" + p.Customer
+	if p.Part != "" {
+		s += "-" + p.Part
+	}
+
+	return s
 }
 
 // BuilderName is the name of the project's builder role in the cluster: the
@@ -643,6 +669,10 @@ var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // role name. The default shape is returned as it always was, unchecked.
 func (p ProjectRole) validateBuilderName(c Cluster) (string, error) {
 	if !p.dotted() {
+		if p.Installation {
+			return "", errors.New("installation scope needs the dotted shape: set vendor and customer")
+		}
+
 		return defaultBuilderName(c, p.Name), nil
 	}
 
@@ -861,7 +891,9 @@ func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, project
 
 		seen[roleName] = true
 
-		ssm := "/business/" + p.Name
+		scope := p.scope()
+
+		ssm := "/business/" + scope
 		if p.SSMPrefix != "" {
 			ssm = p.SSMPrefix
 		}
@@ -870,16 +902,16 @@ func ProjectRoles(ctx *pulumi.Context, c Cluster, o ProjectRolesOptions, project
 		t.slug = p.Slug
 
 		if o.WholeNames {
-			for _, n := range []string{p.Name, p.Slug} {
+			for _, n := range []string{scope, p.Slug} {
 				if n != "" && !sandboxName.MatchString(n) {
 					return fmt.Errorf("project role %s: %q is not lower-case letters, digits and single hyphens (WholeNames)", p.Name, n)
 				}
 			}
 		}
 
-		policy := projectPolicy(home, p.Name, roleName, ssm, o.ForbiddenRoles, t)
+		policy := projectPolicy(home, scope, roleName, ssm, o.ForbiddenRoles, t)
 
-		if err := newBuilderRole(ctx, c, home, o.Boundary, roleName, p.Name, o.Controllers, policy, o.ResourceOptions); err != nil {
+		if err := newBuilderRole(ctx, c, home, o.Boundary, roleName, scope, o.Controllers, policy, o.ResourceOptions); err != nil {
 			return fmt.Errorf("project role for %s: %w", p.Name, err)
 		}
 	}
