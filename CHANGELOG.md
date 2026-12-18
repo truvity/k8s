@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.56.0
+
+- `guardrails-projects`: **the Pod Identity guard can reserve the platform's role classes.** `podIdentityAdmission.reservedRoleSuffixes` (for example `[.ack-project]`) refuses an association whose `roleARN` or `roleRef.from.name` ends with one of them, and with `checkTarget` also its `targetRoleARN` or `targetRoleRef.from.name`. A vendor-first prefix `<cluster>-<namespace>.` covers the namespace's own ACK builder; with this, no association binds it or hops into it. Each entry is a dot and a class. The default `[]` renders nothing new, so nothing to do on bump.
+
 ## v0.55.0
 
 - `pkg/aws/ackfactory`: **a dotted builder can be scoped to its whole installation.** `ProjectRole.Installation` makes a dotted builder (`Vendor` and `Customer` set) scope its policy's name patterns, its `project` tag and its default SSM prefix to `<Vendor>-<Name>-<Customer>[-<Part>]` instead of `Name`. The policy is then the default builder's for a project named after the installation; only the role's name, `<cluster>-<Vendor>-<Name>-<Customer>[-<Part>].ack-project`, differs. Use it for a product installed once per customer, so one customer's builder reaches none of another's installation. Without the field nothing changes; with it but without the dotted shape, `ProjectRoles` refuses the entry.

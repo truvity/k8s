@@ -1,0 +1,3 @@
+# expect: does not match
+# A reserved suffix is a role class: a dot, then the class.
+podIdentityAdmission: {enabled: true, reservedRoleSuffixes: ["ack-project"]}

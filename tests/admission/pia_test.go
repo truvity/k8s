@@ -524,3 +524,58 @@ func TestPodIdentityAdmissionTargetOffByDefault(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// reservedRoleSuffixes: the platform's roles under the namespace's own prefix
+// (its ACK builder, its secret writer) are neither bound nor hopped into; the
+// namespace's other roles are judged as before.
+func TestPodIdentityAdmissionReservedRoles(t *testing.T) {
+	pol, _ := load(t, "pia-admission-reserved")
+
+	const (
+		prefix   = "prod-acme-shop-eu."
+		reserved = "the role is one of the platform's"
+	)
+
+	for _, tc := range []struct {
+		name    string
+		obj     map[string]any
+		verdict string
+	}{
+		{"a workload role", piaTarget("shop", own+prefix+"app", ""), ""},
+		{"a hop into a workload role", piaTarget("shop", own+prefix+"hop", otherAcct+prefix+"app"), ""},
+		{"a name that only contains a class", piaTarget("shop", own+prefix+"ack-project-reader", ""), ""},
+		{"the builder as the role", piaTarget("shop", own+prefix+"ack-project", ""), reserved},
+		{"the secret writer as the role", piaTarget("shop", own+prefix+"eso-writer", ""), reserved},
+		{"a hop into the builder", piaTarget("shop", own+prefix+"hop", otherAcct+prefix+"ack-project"), reserved},
+		{"a hop into the secret writer", piaTarget("shop", own+prefix+"hop", otherAcct+prefix+"eso-writer"), reserved},
+		{"the builder by roleRef", withRef(pia("shop", "shop", own+prefix+"app"), prefix+"ack-project"), reserved},
+		{"a hop into the builder by targetRoleRef", piaTargetRef("shop", own+prefix+"hop", prefix+"ack-project", ""), reserved},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := admit(t, pol, "CREATE", tc.obj, map[string]any{})
+			if tc.verdict == "" && got != "" || !strings.Contains(got, tc.verdict) {
+				t.Errorf("got %q, want %q", got, tc.verdict)
+			}
+		})
+	}
+}
+
+// Off by default: a render without reservedRoleSuffixes has neither the
+// variable nor the validation, and admits the builder's name by its prefix.
+func TestPodIdentityAdmissionReservedOffByDefault(t *testing.T) {
+	for _, golden := range []string{"pia-admission", "pia-admission-target"} {
+		pol, _ := load(t, golden)
+
+		for _, v := range pol.Spec.Variables {
+			if v.Name == "reservedRoleSuffixes" {
+				t.Errorf("%s: the default render has a reservedRoleSuffixes variable", golden)
+			}
+		}
+
+		for _, v := range pol.Spec.Validations {
+			if strings.Contains(v.Expression, "reservedRoleSuffixes") {
+				t.Errorf("%s: the default render reads reservedRoleSuffixes: %s", golden, v.Expression)
+			}
+		}
+	}
+}
