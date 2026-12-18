@@ -253,3 +253,78 @@ func TestControllersMayAssumeBothBuilderShapes(t *testing.T) {
 		}
 	}
 }
+
+// An installation-scoped builder is the default builder of a project named
+// after the installation, under the dotted name: its policy, project tag and
+// SSM prefix name "<vendor>-<name>-<customer>[-<part>]", so it reaches none of
+// another customer's installation of the same product, and its name is the
+// dotted one.
+func TestInstallationScopedBuilder(t *testing.T) {
+	inst := ackfactory.ProjectRole{Name: "shop", Vendor: "acme", Customer: "eu", Installation: true}
+
+	if got, want := inst.BuilderName(cluster), "c1-acme-shop-eu.ack-project"; got != want {
+		t.Fatalf("BuilderName = %q, want %q", got, want)
+	}
+
+	policyOf := func(o ackfactory.ProjectRolesOptions, p ackfactory.ProjectRole) (string, registration) {
+		t.Helper()
+
+		regs, err := projectRolesRun(t, o, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return str(find(t, regs, "aws:iam/rolePolicy:RolePolicy", p.BuilderName(cluster)+"-policy"), "policy"),
+			find(t, regs, "aws:iam/role:Role", p.BuilderName(cluster))
+	}
+
+	named := ackfactory.ProjectRole{Name: "acme-shop-eu"}
+
+	got, role := policyOf(ackfactory.ProjectRolesOptions{}, inst)
+	if want, _ := policyOf(ackfactory.ProjectRolesOptions{}, named); got != want {
+		t.Errorf("the installation-scoped policy is not the default one of the installation:\n got: %s\nwant: %s", got, want)
+	}
+
+	if strings.Contains(got, `*shop*`) {
+		t.Errorf("the policy still reaches every installation of the product: %s", got)
+	}
+
+	if tags := role.inputs["tags"].ObjectValue(); tags["project"].StringValue() != "acme-shop-eu" {
+		t.Errorf("tags %v, want project=acme-shop-eu", tags)
+	}
+
+	// With the tightened options too, apart from the role's own name.
+	tight := ackfactory.ProjectRolesOptions{Tighten: true, PodIdentity: true, WholeNames: true, BucketPrefix: "acme-"}
+
+	got, _ = policyOf(tight, inst)
+	want, _ := policyOf(tight, named)
+
+	if want = strings.ReplaceAll(want, "c1-ack-project-acme-shop-eu", "c1-acme-shop-eu.ack-project"); got != want {
+		t.Errorf("with tightened options the installation-scoped policy differs beyond its name:\n got: %s\nwant: %s", got, want)
+	}
+
+	// The part joins the scope as it joins the name.
+	part := ackfactory.ProjectRole{Name: "shop", Vendor: "acme", Customer: "eu", Part: "api", Installation: true}
+
+	got, _ = policyOf(ackfactory.ProjectRolesOptions{}, part)
+	if want, _ := policyOf(ackfactory.ProjectRolesOptions{}, ackfactory.ProjectRole{Name: "acme-shop-eu-api"}); got != want {
+		t.Errorf("the part is not in the scope:\n got: %s\nwant: %s", got, want)
+	}
+
+	// Without it nothing moves: a dotted builder still scopes to Name.
+	plain, _ := policyOf(ackfactory.ProjectRolesOptions{}, ackfactory.ProjectRole{Name: "shop", Vendor: "acme", Customer: "eu"})
+	if want, _ := policyOf(ackfactory.ProjectRolesOptions{}, ackfactory.ProjectRole{Name: "shop"}); plain != want {
+		t.Errorf("a dotted builder without Installation changed:\n got: %s\nwant: %s", plain, want)
+	}
+}
+
+func TestInstallationScopeNeedsTheDottedShape(t *testing.T) {
+	regs, err := projectRolesRun(t, ackfactory.ProjectRolesOptions{}, ackfactory.ProjectRole{Name: "shop", Installation: true})
+	if err == nil || !strings.Contains(err.Error(), "needs the dotted shape") {
+		t.Fatalf("err = %v, want the dotted-shape refusal", err)
+	}
+
+	if got := names(regs); len(got) != 0 {
+		t.Errorf("a refused input registered %q", got)
+	}
+}

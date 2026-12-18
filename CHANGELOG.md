@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.55.0
+
+- `pkg/aws/ackfactory`: **a dotted builder can be scoped to its whole installation.** `ProjectRole.Installation` makes a dotted builder (`Vendor` and `Customer` set) scope its policy's name patterns, its `project` tag and its default SSM prefix to `<Vendor>-<Name>-<Customer>[-<Part>]` instead of `Name`. The policy is then the default builder's for a project named after the installation; only the role's name, `<cluster>-<Vendor>-<Name>-<Customer>[-<Part>].ack-project`, differs. Use it for a product installed once per customer, so one customer's builder reaches none of another's installation. Without the field nothing changes; with it but without the dotted shape, `ProjectRoles` refuses the entry.
+
 ## v0.54.0
 
 - `pkg/aws/ackfactory`: **a builder role can live in another account (a customer's own account).** `Cluster.ForeignBuilders` lists, by exact ARN, builder roles of the cluster's projects in other accounts; every controller (`IAM` with `withProjectAssume`, `EKSWith` with `ProjectAssume`, and the service controllers) may then assume them, after the two own-account patterns. Each entry must be a role ARN with no path or wildcard, in the cluster's partition, in another account, named as a builder of the cluster (`<cluster>-ack-project-<project>` or `<cluster>-<...>.ack-project`); `Validate` refuses the rest and duplicates. `ProjectRolesOptions.AccountID` creates the builders in that account (pass a provider of it in `ResourceOptions`): their boundary and identity policy name it, their trust still names the cluster account's controllers. It is refused with `PodIdentity`, since an association belongs to the cluster's account. With neither set nothing renders differently: the service controllers' policy document is byte-identical (now rendered from a list), so nothing to do on bump.
