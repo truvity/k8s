@@ -4,7 +4,7 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
-## Unreleased
+## v0.57.0
 
 - `charts/cilium-crds`: **Cilium CRDs 1.20.6.** The chart moves from `1.20.4` to `1.20.6`, the upstream version it mirrors, and the release publishes it as `oci://ghcr.io/truvity/charts/cilium-crds:1.20.6`; `1.20.4` stays in the registry. No schema changes: the same 22 CRDs with the same versions, fields and validation rules; only field descriptions and the `controller-gen.kubebuilder.io/version` annotation differ. Install `cilium-crds` and the `cilium` chart at the same version: bump both to `1.20.6` together.
 
