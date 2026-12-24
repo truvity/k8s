@@ -4,6 +4,10 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## Unreleased
+
+- `charts/cilium-crds`: **Cilium CRDs 1.20.6.** The chart moves from `1.20.4` to `1.20.6`, the upstream version it mirrors, and the release publishes it as `oci://ghcr.io/truvity/charts/cilium-crds:1.20.6`; `1.20.4` stays in the registry. No schema changes: the same 22 CRDs with the same versions, fields and validation rules; only field descriptions and the `controller-gen.kubebuilder.io/version` annotation differ. Install `cilium-crds` and the `cilium` chart at the same version: bump both to `1.20.6` together.
+
 ## v0.56.0
 
 - `guardrails-projects`: **the Pod Identity guard can reserve the platform's role classes.** `podIdentityAdmission.reservedRoleSuffixes` (for example `[.ack-project]`) refuses an association whose `roleARN` or `roleRef.from.name` ends with one of them, and with `checkTarget` also its `targetRoleARN` or `targetRoleRef.from.name`. A vendor-first prefix `<cluster>-<namespace>.` covers the namespace's own ACK builder; with this, no association binds it or hops into it. Each entry is a dot and a class. The default `[]` renders nothing new, so nothing to do on bump.
