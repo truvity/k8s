@@ -904,9 +904,10 @@ are this package's tests). `Parse` refuses an unknown field.
 | `Platform` | `metal` (default), or a cloud or hypervisor platform. |
 | `SecureBoot` | The `-installer-secureboot` image. |
 | `Image` | A whole repository instead (a board the factory cannot build), without a tag. |
+| `TagSuffix` | With `Image` only: the tag is `<version>-<TagSuffix>`, for a pipeline that publishes several builds of one Talos version. Not tried on hardware. |
 
 `Reference(talosVersion)` is `<factory>/<platform>-installer/<id>:<version>`
-(or `<Image>:<version>`). Pin the ID in the cluster's declaration and keep
+(or `<Image>:<version>[-<TagSuffix>]`). Pin the ID in the cluster's declaration and keep
 the schematic beside it; a test that re-derives the ID from the schematic
 catches an extension added without a new ID.
 
@@ -951,6 +952,7 @@ out, err := machineconfig.Render(&machineconfig.Cluster{
 | `ServiceAccountIssuer` | The https issuer tokens are signed as; the JWKS URI is `<issuer>/openid/v1/jwks`; the endpoint stays an accepted issuer. Empty: the endpoint. |
 | `TalosAPIAccess` | `Roles` and `Namespaces` whose ServiceAccounts may reach the Talos API (`os:etcd:backup` for a backup job). |
 | `DisableDiscovery` | Turn off the cluster discovery service. |
+| `EtcdEncryptionKeyName` | The name of the key the API server encrypts Secrets with; the secret stays the bundle's. For a running cluster generated with another name: the API server finds a stored value's key by name. A patch cannot rename it (lists append). Not in `RenderedPatch`. Default: the name Talos generates. Not tried on hardware. |
 | `Capabilities` | The contract's capabilities. Default `api-access`, plus `workload-identity` with an issuer. |
 | `Patches`, `ControlPlanePatches`, `WorkerPatches` | Strategic-merge machine config patches; with a node's `Patches`, applied in that order after the rendered settings. The later wins. |
 | `Nodes` | `Hostname`, `Role` (`controlplane`, `worker`), `Address`, `InstallDisk` (a `/dev` path) or `InstallDiskSelector` (CEL), `Installer`, `VIPLink`, `Labels`, `Taints`, `LocalVolumes`, `Patches`. |
@@ -958,7 +960,15 @@ out, err := machineconfig.Render(&machineconfig.Cluster{
 A `LocalVolume` is a Talos user volume mounted at `/var/mnt/<name>`:
 `DiskSelector` (CEL, required), `MinSize` and/or `MaxSize` (`100GiB`, `80%`),
 `Filesystem` (`xfs` default, `ext4`), `Encryption` (`tpm`, `nodeID`; a static
-key is a secret and belongs in a patch).
+key is a secret and belongs in a patch). `VolumeType` is `partition` or
+`disk`; unset leaves the field out of the document. With `disk` the volume
+takes the whole device, and `MinSize` and `MaxSize` are refused (not tried on
+hardware).
+
+Any other document Talos knows is added by a patch, cluster-wide, per role or
+per node: `VolumeConfig`, `RawVolumeConfig`, `RAIDArrayConfig`,
+`LVMVolumeGroupConfig`, `LVMLogicalVolumeConfig`, `ExtensionServiceConfig`,
+network documents, and the older `machine:` section.
 
 `Render` generates each node's config, removes the CNI and generated
 hostname documents, applies `RenderedPatch` (the Cluster's settings, no
@@ -975,8 +985,9 @@ bad installer, a CIDR with host bits, an unknown CNI, flannel without
 kube-proxy, a VIP that is not an IP or a control plane node without a VIP
 link, an issuer that is not https or ends in a slash, an unknown Talos API
 role, an unknown capability, no control plane node, a repeated hostname or
-address, not exactly one install disk, and a local volume without a name,
-selector or size, or with an unknown filesystem or encryption.
+address, not exactly one install disk, a local volume without a name,
+selector or size (a `disk` volume: with a size), or with an unknown volume
+type, filesystem or encryption, and a malformed etcd encryption key name.
 
 ### `pkg/talos/oidc`
 

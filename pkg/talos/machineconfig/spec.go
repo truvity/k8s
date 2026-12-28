@@ -90,6 +90,15 @@ type Cluster struct {
 	// Kubernetes, but KubeSpan and the discovery-based health checks lose it.
 	DisableDiscovery bool `json:"disableDiscovery,omitempty" yaml:"disableDiscovery,omitempty"`
 
+	// EtcdEncryptionKeyName renames the key the API server encrypts
+	// Secrets in etcd with; the key itself stays the bundle's. The API
+	// server stores the name beside every value and finds the key by it, so
+	// a running cluster whose configs were generated with another name
+	// keeps that name here, or it cannot read what it has stored. Empty:
+	// the name Talos generates. It is not part of RenderedPatch: a patch
+	// cannot rename a list entry. Not tried on hardware.
+	EtcdEncryptionKeyName string `json:"etcdEncryptionKeyName,omitempty" yaml:"etcdEncryptionKeyName,omitempty"`
+
 	// Capabilities is what the contract reports. Empty: api-access, and
 	// workload-identity when ServiceAccountIssuer is set. Add the others as
 	// the charts that provide them are installed (node-pools is never
@@ -190,13 +199,18 @@ type Node struct {
 type LocalVolume struct {
 	// Name is the volume's name, mounted at /var/mnt/<name>. Required.
 	Name string `json:"name" yaml:"name"`
+	// VolumeType is "" or "partition" (a partition of the disk) or "disk"
+	// (the whole disk, which may be a logical volume or a RAID array made
+	// by a patch). "disk" and "partition" are written into the document;
+	// "" leaves the field out. Not tried on hardware.
+	VolumeType string `json:"volumeType,omitempty" yaml:"volumeType,omitempty"`
 	// DiskSelector is a CEL expression choosing the disk the volume is
 	// carved from, for example `disk.transport == "nvme" && !system_disk`.
 	// Required.
 	DiskSelector string `json:"diskSelector" yaml:"diskSelector"`
 	// MinSize and MaxSize bound the partition ("100GiB", "80%"); at least
-	// one is required. With no MaxSize the volume takes the rest of the
-	// disk.
+	// one is required, and neither is allowed with VolumeType "disk". With
+	// no MaxSize the volume takes the rest of the disk.
 	MinSize string `json:"minSize,omitempty" yaml:"minSize,omitempty"`
 	MaxSize string `json:"maxSize,omitempty" yaml:"maxSize,omitempty"`
 	// Filesystem is xfs (the default) or ext4.
@@ -212,6 +226,7 @@ var (
 	talosSemver = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
 	k8sSemver   = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 	sizePattern = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?\s*([KMGTPE]i?B|B)?|[0-9]{1,3}%)$`)
+	keyName     = regexp.MustCompile(`^[A-Za-z0-9]([-_.A-Za-z0-9]{0,61}[A-Za-z0-9])?$`)
 )
 
 // TalosAPIRoles are the Talos API roles TalosAPIAccess may grant.
@@ -271,6 +286,10 @@ func (c *Cluster) Validate() error {
 				add("talosAPIAccess: namespace %q is not a DNS-1123 label", n)
 			}
 		}
+	}
+
+	if k := c.EtcdEncryptionKeyName; k != "" && !keyName.MatchString(k) {
+		add("etcdEncryptionKeyName %q is not 1 to 63 letters, digits, '-', '_' or '.', starting and ending with a letter or digit", k)
 	}
 
 	for _, cp := range c.Capabilities {
@@ -447,8 +466,17 @@ func checkVolumes(where string, vols []LocalVolume) []error {
 			}
 		}
 
-		if v.MinSize == "" && v.MaxSize == "" {
-			errs = append(errs, fmt.Errorf("%s: minSize or maxSize is required", w))
+		switch v.VolumeType {
+		case "", "partition":
+			if v.MinSize == "" && v.MaxSize == "" {
+				errs = append(errs, fmt.Errorf("%s: minSize or maxSize is required", w))
+			}
+		case "disk":
+			if v.MinSize != "" || v.MaxSize != "" {
+				errs = append(errs, fmt.Errorf("%s: volumeType disk takes the whole disk: remove minSize and maxSize", w))
+			}
+		default:
+			errs = append(errs, fmt.Errorf("%s: volumeType %q is none of \"\", partition, disk", w, v.VolumeType))
 		}
 
 		switch v.Filesystem {

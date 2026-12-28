@@ -92,6 +92,9 @@ Things the schematic must carry, not the machine config:
 
 A board the factory cannot build gets its own installer from your pipeline:
 `Node.Installer = &schematic.Installer{Image: "registry.example.com/boards/installer"}`.
+The tag is the Talos version; if your pipeline publishes several builds of one
+version, `TagSuffix: "2"` gives `...:v1.14.2-2` (not tried on hardware).
+Nodes of one kind share one `Installer` value.
 
 ## Declaring the cluster
 
@@ -116,6 +119,12 @@ choices that matter most:
   by `PreferNoSchedule` than by removing the taint.
 - **Patches** merge the way Talos merges: maps and structs merge, most lists
   append. To replace a list entry, delete it first with `$patch: delete`.
+  A patch also adds documents the declaration has no field for (software
+  RAID, LVM, raw volumes, extension settings), per node with `Node.Patches`.
+- **A cluster that already runs** and was generated elsewhere: compare every
+  document before applying (`apply-config --dry-run`). Set
+  `EtcdEncryptionKeyName` if its key has another name, and
+  `Network.KubeProxy` if it runs kube-proxy. Not tried on hardware.
 
 ## First provisioning
 
@@ -307,7 +316,8 @@ Two tiers, chosen per workload:
   (a Postgres cluster, a NATS or Valkey cluster) runs one replica per node
   on that node's disk: no network storage in the write path, and the
   application's replication is the redundancy. Declare a Talos user volume
-  per disk (`Node.LocalVolumes`, mounted at `/var/mnt/<name>`), then one
+  per disk (`Node.LocalVolumes`, mounted at `/var/mnt/<name>`,
+  `VolumeType: "disk"` for a whole device), then one
   PersistentVolume per replica with `charts/local-volumes`, reserved for its
   claim. A pod follows its volume: losing the node loses that replica, which
   the application rebuilds elsewhere. Do not use `hostPath`: a missing mount

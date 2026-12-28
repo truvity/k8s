@@ -127,6 +127,11 @@ type Installer struct {
 	// a board the factory cannot build, whose installer comes from the
 	// caller's own pipeline. The Talos version is appended as the tag.
 	Image string `json:"image,omitempty" yaml:"image,omitempty"`
+	// TagSuffix follows the Talos version in the tag of an Image, after a
+	// hyphen: a pipeline that publishes several builds of one Talos version
+	// (v1.14.2-1, v1.14.2-2). Empty: the tag is the Talos version. Only
+	// with Image. Not tried on hardware.
+	TagSuffix string `json:"tagSuffix,omitempty" yaml:"tagSuffix,omitempty"`
 }
 
 // Validate refuses an installer that names no image or two.
@@ -146,8 +151,18 @@ func (i Installer) Validate() error {
 		errs = append(errs, fmt.Errorf("installer: Factory %q is a host, not a URL or path", i.Factory))
 	}
 
+	switch {
+	case i.TagSuffix == "":
+	case i.Image == "":
+		errs = append(errs, fmt.Errorf("installer: TagSuffix %q is only for an Image; remove it, or name the Image", i.TagSuffix))
+	case !suffixPattern.MatchString(i.TagSuffix):
+		errs = append(errs, fmt.Errorf("installer: TagSuffix %q is not 1 to 64 letters, digits, dots, underscores or hyphens", i.TagSuffix))
+	}
+
 	return errors.Join(errs...)
 }
+
+var suffixPattern = regexp.MustCompile(`^[0-9A-Za-z_.-]{1,64}$`)
 
 func lastSegment(ref string) string {
 	if n := strings.LastIndex(ref, "/"); n >= 0 {
@@ -158,7 +173,8 @@ func lastSegment(ref string) string {
 }
 
 // Reference is the installer image reference for a Talos version, for
-// example factory.talos.dev/metal-installer/<id>:v1.14.2.
+// example factory.talos.dev/metal-installer/<id>:v1.14.2, or
+// <Image>:v1.14.2[-<TagSuffix>].
 func (i Installer) Reference(talosVersion string) (string, error) {
 	if err := i.Validate(); err != nil {
 		return "", err
@@ -169,6 +185,10 @@ func (i Installer) Reference(talosVersion string) (string, error) {
 	}
 
 	if i.Image != "" {
+		if i.TagSuffix != "" {
+			return i.Image + ":" + talosVersion + "-" + i.TagSuffix, nil
+		}
+
 		return i.Image + ":" + talosVersion, nil
 	}
 

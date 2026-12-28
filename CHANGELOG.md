@@ -4,6 +4,13 @@ The first release is v0.1.0 (its heading carries no date until the tag is cut).
 Entries are written for someone deciding whether to bump: what changed for
 them, and for anything breaking, what to do.
 
+## v0.58.0
+
+- `pkg/talos/schematic`: **several builds of one Talos version from your own installer.** `Installer.TagSuffix` follows the Talos version in the tag of an `Image` (`<image>:v1.14.2-1`), so a board built by your own pipeline can name its build and still move with `TalosVersion`. It is refused without `Image`.
+- `pkg/talos/machineconfig`: **the etcd encryption key's name.** `Cluster.EtcdEncryptionKeyName` renames the key the API server encrypts Secrets with, keeping the bundle's secret: for a running cluster whose configs were generated with another name than this release's Talos generates. The API server finds the key of a stored value by that name, so set it to the running cluster's before applying a config.
+- `pkg/talos/machineconfig`: **a user volume on a whole disk.** `LocalVolume.VolumeType` `disk` takes a whole device, such as a logical volume or an array declared by a patch; `minSize` and `maxSize` are then refused.
+- Unset, all three render byte-identically, so nothing to do on bump. None of them is tried on hardware yet.
+
 ## v0.57.0
 
 - `charts/cilium-crds`: **Cilium CRDs 1.20.6.** The chart moves from `1.20.4` to `1.20.6`, the upstream version it mirrors, and the release publishes it as `oci://ghcr.io/truvity/charts/cilium-crds:1.20.6`; `1.20.4` stays in the registry. No schema changes: the same 22 CRDs with the same versions, fields and validation rules; only field descriptions and the `controller-gen.kubebuilder.io/version` annotation differ. Install `cilium-crds` and the `cilium` chart at the same version: bump both to `1.20.6` together.
