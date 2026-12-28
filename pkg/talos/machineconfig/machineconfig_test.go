@@ -443,6 +443,10 @@ func TestRefusals(t *testing.T) {
 		"volume size":     {func(c *machineconfig.Cluster) { c.Nodes[3].LocalVolumes[0].MaxSize = "big" }, "not a size"},
 		"volume no size":  {func(c *machineconfig.Cluster) { c.Nodes[3].LocalVolumes[1].MinSize = "" }, "minSize or maxSize is required"},
 		"volume fs":       {func(c *machineconfig.Cluster) { c.Nodes[3].LocalVolumes[0].Filesystem = "btrfs" }, "filesystem"},
+		"volume type":     {func(c *machineconfig.Cluster) { c.Nodes[3].LocalVolumes[0].VolumeType = "lvm" }, "volumeType"},
+		"disk with size":  {func(c *machineconfig.Cluster) { c.Nodes[3].LocalVolumes[0].VolumeType = "disk" }, "remove minSize and maxSize"},
+		"etcd key name":   {func(c *machineconfig.Cluster) { c.EtcdEncryptionKeyName = "a:b" }, "etcdEncryptionKeyName"},
+		"node tag suffix": {func(c *machineconfig.Cluster) { c.Nodes[4].Installer.TagSuffix = "1" }, "only for an Image"},
 		"volume crypt":    {func(c *machineconfig.Cluster) { c.Nodes[3].LocalVolumes[0].Encryption = "static" }, "encryption"},
 		"node installer":  {func(c *machineconfig.Cluster) { c.Nodes[4].Installer.SchematicID = "x" }, "64-hex"},
 		"bad patch":       {func(c *machineconfig.Cluster) { c.Patches = []string{"kind: NoSuchConfig\napiVersion: v1alpha1\n"} }, "load patches"},
@@ -471,6 +475,153 @@ func TestRefusalReportsEveryProblem(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %q: %v", want, err)
 		}
+	}
+}
+
+func etcdKeys(t *testing.T, data []byte) []string {
+	t.Helper()
+
+	var names []string
+
+	resources, _ := get(documents(t, data)["KubeEtcdEncryptionConfig"], "config", "resources").([]any)
+	for _, r := range resources {
+		providers, _ := get(r.(doc), "providers").([]any)
+		for _, p := range providers {
+			keys, _ := get(p.(doc), "secretbox", "keys").([]any)
+			for _, k := range keys {
+				names = append(names, get(k.(doc), "name").(string)+"="+get(k.(doc), "secret").(string))
+			}
+		}
+	}
+
+	return names
+}
+
+func TestEtcdEncryptionKeyName(t *testing.T) {
+	bundle := testBundles(t)[0]
+	plain := render(t, example())
+
+	c := example()
+	c.EtcdEncryptionKeyName = "key1"
+	renamed := render(t, c)
+
+	want := "key1=" + bundle.Secrets.SecretboxEncryptionSecret
+	if got := etcdKeys(t, renamed.Nodes["cp-1"]); len(got) != 1 || got[0] != want {
+		t.Error("the key is not the bundle's under the new name")
+	}
+
+	if got := etcdKeys(t, plain.Nodes["cp-1"]); len(got) != 1 || got[0] == want {
+		t.Error("an unset name changed the generated one")
+	}
+
+	if !bytes.Equal(plain.Nodes["db-1"], renamed.Nodes["db-1"]) {
+		t.Error("a worker changed")
+	}
+
+	// A bundle that also carries an older key keeps it; its name is taken.
+	both := *bundle
+	secrets := *bundle.Secrets
+	secrets.AESCBCEncryptionSecret = secrets.SecretboxEncryptionSecret
+	both.Secrets = &secrets
+
+	if _, err := machineconfig.Render(c, &both); err == nil || !strings.Contains(err.Error(), "already another key") {
+		t.Errorf("err = %v, want a refusal of a repeated key name", err)
+	}
+}
+
+func TestWholeDiskVolume(t *testing.T) {
+	c := example()
+	c.Nodes[3].LocalVolumes = []machineconfig.LocalVolume{
+		{Name: "whole", VolumeType: "disk", DiskSelector: `disk.transport == "sata"`},
+	}
+
+	d := documents(t, render(t, c).Nodes["db-1"])["UserVolumeConfig/whole"]
+	if got := get(d, "volumeType"); got != "disk" {
+		t.Errorf("volumeType %v", got)
+	}
+
+	if got := get(d, "provisioning", "minSize"); got != nil {
+		t.Errorf("minSize %v", got)
+	}
+}
+
+// Documents the Cluster has no field for are added by patches: arrays,
+// volume groups, logical volumes, the volume on top of one, extension
+// settings, and the older machine section.
+func TestPatchesAddFurtherDocuments(t *testing.T) {
+	c := example()
+	c.Nodes[3].LocalVolumes = nil
+	c.Nodes[3].Patches = []string{`apiVersion: v1alpha1
+kind: RawVolumeConfig
+name: data
+provisioning:
+  diskSelector:
+    match: disk.transport == "nvme"
+  minSize: 100GiB
+  grow: true
+---
+apiVersion: v1alpha1
+kind: LVMVolumeGroupConfig
+name: pool
+provisioning:
+  volumeSelector:
+    match: volume.partition_label == "r-data"
+---
+apiVersion: v1alpha1
+kind: LVMLogicalVolumeConfig
+name: db
+type: linear
+provisioning:
+  volumeGroup: pool
+  maxSize: 50GiB
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: db
+volumeType: disk
+provisioning:
+  diskSelector:
+    match: '"/dev/disk/by-id/dm-name-pool-db" in disk.symlinks'
+filesystem:
+  type: xfs
+---
+apiVersion: v1alpha1
+kind: RAIDArrayConfig
+name: bulk
+level: raid1
+provisioning:
+  volumeSelector:
+    match: disk.rotational
+---
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: example
+environment:
+  - EXAMPLE=value
+---
+machine:
+  udev:
+    rules:
+      - ACTION=="add", SUBSYSTEM=="block", ATTR{device/timeout}="180"
+  time:
+    servers:
+      - 10.0.0.1
+`}
+
+	out := render(t, c)
+	d := documents(t, out.Nodes["db-1"])
+
+	for _, key := range []string{
+		"RawVolumeConfig/data", "LVMVolumeGroupConfig/pool", "LVMLogicalVolumeConfig/db",
+		"UserVolumeConfig/db", "RAIDArrayConfig/bulk", "ExtensionServiceConfig/example",
+	} {
+		if _, ok := d[key]; !ok {
+			t.Errorf("%s is missing", key)
+		}
+	}
+
+	if _, ok := documents(t, out.Nodes["cp-1"])["RawVolumeConfig/data"]; ok {
+		t.Error("a node's patch reached another node")
 	}
 }
 

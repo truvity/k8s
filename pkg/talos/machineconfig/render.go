@@ -271,6 +271,12 @@ func (c *Cluster) renderNode(n *Node, bundle *secrets.Bundle, cpAddresses []stri
 		return nil, nil, err
 	}
 
+	if c.EtcdEncryptionKeyName != "" && n.Role == RoleControlPlane {
+		if err := renameEtcdEncryptionKey(cfg, c.EtcdEncryptionKeyName); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	patches := []string{c.renderedPatch(n, image)}
 	patches = append(patches, c.Patches...)
 
@@ -319,6 +325,57 @@ func validate(cfg coreconfig.Provider) ([]string, error) {
 	}
 
 	return v.ValidateAsClient(metal{}, validation.WithStrict())
+}
+
+// renameEtcdEncryptionKey renames, in the generated etcd encryption
+// document, the first key of the first provider: the one new writes use.
+// It refuses a name another key of the document has, and a document of a
+// shape it does not know.
+func renameEtcdEncryptionKey(cfg coreconfig.Provider, name string) error {
+	for _, d := range cfg.Documents() {
+		enc, ok := d.(interface{ EtcdEncryptionConfig() map[string]any })
+		if !ok || d.Kind() != "KubeEtcdEncryptionConfig" {
+			continue
+		}
+
+		var keys []map[string]any
+
+		resources, _ := enc.EtcdEncryptionConfig()["resources"].([]any)
+		for _, r := range resources {
+			res, _ := r.(map[string]any)
+
+			providers, _ := res["providers"].([]any)
+			for _, p := range providers {
+				provider, _ := p.(map[string]any)
+				for _, v := range provider {
+					settings, _ := v.(map[string]any)
+
+					list, _ := settings["keys"].([]any)
+					for _, k := range list {
+						if key, ok := k.(map[string]any); ok {
+							keys = append(keys, key)
+						}
+					}
+				}
+			}
+		}
+
+		if len(keys) == 0 {
+			break
+		}
+
+		for _, k := range keys[1:] {
+			if k["name"] == name {
+				return fmt.Errorf("etcdEncryptionKeyName %q is already another key of the bundle: choose another name", name)
+			}
+		}
+
+		keys[0]["name"] = name
+
+		return nil
+	}
+
+	return fmt.Errorf("etcdEncryptionKeyName %q: the generated config has no etcd encryption key to rename; unset it", name)
 }
 
 // dropDocuments returns cfg without the documents drop selects.
@@ -499,6 +556,9 @@ func userVolume(v LocalVolume) map[string]any {
 	}
 
 	out := map[string]any{"name": v.Name, "provisioning": prov, "filesystem": map[string]any{"type": fs}}
+	if v.VolumeType != "" {
+		out["volumeType"] = v.VolumeType
+	}
 
 	switch v.Encryption {
 	case "tpm":

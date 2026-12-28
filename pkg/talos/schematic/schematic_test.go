@@ -61,6 +61,10 @@ func TestReference(t *testing.T) {
 			"factory.example.com/nocloud-installer/" + id + ":v1.14.2",
 		},
 		"own image": {schematic.Installer{Image: "registry.example.com/boards/installer"}, "registry.example.com/boards/installer:v1.14.2"},
+		"own build": {
+			schematic.Installer{Image: "registry.example.com/boards/installer", TagSuffix: "2"},
+			"registry.example.com/boards/installer:v1.14.2-2",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := tc.in.Reference("v1.14.2")
@@ -85,6 +89,8 @@ func TestReferenceRefusals(t *testing.T) {
 		"tagged image": {schematic.Installer{Image: "r.example.com/i:v1"}, "v1.14.2", "carries a tag"},
 		"factory url":  {schematic.Installer{SchematicID: id, Factory: "https://factory.example.com"}, "v1.14.2", "is a host"},
 		"version":      {schematic.Installer{SchematicID: id}, "1.14.2", "not vX.Y.Z"},
+		"suffix alone": {schematic.Installer{SchematicID: id, TagSuffix: "1"}, "v1.14.2", "only for an Image"},
+		"suffix shape": {schematic.Installer{Image: "r.example.com/i", TagSuffix: "a:b"}, "v1.14.2", "TagSuffix"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := tc.in.Reference(tc.version); err == nil || !strings.Contains(err.Error(), tc.want) {
